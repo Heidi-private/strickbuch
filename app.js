@@ -32,11 +32,24 @@ function ausErsterFassung(alt) {
   return neu;
 }
 const daten = laden();
+let gespeichert = JSON.stringify(daten);  // letzter Stand, den dieses Fenster kennt
 function sichern() {
-  try { localStorage.setItem(SCHLUESSEL, JSON.stringify(daten)); }
+  try { gespeichert = JSON.stringify(daten); localStorage.setItem(SCHLUESSEL, gespeichert); }
   catch (e) { speicherOk = false; }
   if (!speicherOk) melde("Achtung: Der Fortschritt kann hier nicht gespeichert werden.");
 }
+// Ist die App noch in einem anderen Fenster offen, dessen neueren Stand übernehmen
+function uebernimmAnderesFenster() {
+  let text = null;
+  try { text = localStorage.getItem(SCHLUESSEL); } catch (e) { return; }
+  if (!text || text === gespeichert) return;
+  gespeichert = text;
+  Object.keys(daten).forEach(k => delete daten[k]);
+  Object.assign(daten, JSON.parse(text));
+  route();
+}
+addEventListener("storage", e => { if (e.key === SCHLUESSEL) uebernimmAnderesFenster(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) uebernimmAnderesFenster(); });
 const neueSocke = m => ({ fertig: {}, teil: m.teile[0].id, geaendert: 0 });
 function neuerStrumpf(m, angaben) {
   const s = { id: Date.now().toString(36), muster: m.id, angelegt: Date.now(), socke: 0, socken: [neueSocke(m), neueSocke(m)], optionen: {}, notizen: {}, ...angaben };
@@ -116,8 +129,11 @@ function zeigeListe(muster) {
   liste.sort((a, b) => zuletzt(b) - zuletzt(a));
   const stand = s => { const plan = strickplan(fuerStrumpf(muster, s), s.optionen), alle = plan.reduce((n, t) => n + t.reihen.length, 0);
     return s.socken.map((x, i) => {
-      const n = plan.reduce((k, t) => k + Math.min(x.fertig[t.id] || 0, t.reihen.length), 0);
-      const text = n >= alle ? "fertig" : n ? `${plan.find(t => t.id === x.teil).name}, ${n} von ${alle} Reihen` : "noch nicht begonnen";
+      const gestrickt = t => Math.min(x.fertig[t.id] || 0, t.reihen.length), n = plan.reduce((k, t) => k + gestrickt(t), 0);
+      // Teil, an dem zuletzt gestrickt wurde (nicht der zuletzt nur angesehene)
+      const t = [x.zuletzt, x.teil].map(id => plan.find(t => t.id === id)).find(t => t && gestrickt(t)) || [...plan].reverse().find(gestrickt);
+      const text = n >= alle ? "fertig" : !n ? "noch nicht begonnen"
+        : `<b>${t.name} ${gestrickt(t) >= t.reihen.length ? "fertig" : `${gestrickt(t)} von ${t.reihen.length} Reihen`}</b>, ganze Socke ${n} von ${alle}`;
       return `<span class="balken"><i style="width:${n / alle * 100}%"></i></span><small>Socke ${i + 1}: ${text}</small>`; }).join(""); };
   $("#app").innerHTML = `<main class="uebersicht"><button class="zurueck" id="heim">‹ Übersicht</button>
     <div class="auswahl"><img src="${muster.foto}" alt=""><div><h1>${esc(muster.name)}</h1><p class="wozu">${liste.length ? "Welchen Strumpf möchtest du stricken?" : "Lege zuerst einen Strumpf mit seiner Schuhgröße an."}</p>
@@ -277,7 +293,7 @@ const teilJetzt = () => plan.find(t => t.id === socke().teil) || plan[0];
 const stand = t => Math.min(socke().fertig[t.id] || 0, t.reihen.length);
 const istFertig = t => stand(t) >= t.reihen.length;
 const offen = () => { const i = plan.indexOf(teilJetzt()); return [...plan.slice(i + 1), ...plan.slice(0, i)].find(t => !istFertig(t)); };
-function setze(t, n) { $("#meldung").className = ""; const s = socke(); s.fertig[t.id] = n; s.teil = t.id; s.geaendert = Date.now(); sichern(); }
+function setze(t, n) { $("#meldung").className = ""; const s = socke(); s.fertig[t.id] = n; s.teil = s.zuletzt = t.id; s.geaendert = Date.now(); sichern(); }
 
 function male(nachOben) {
   const s = socke(), t = teilJetzt(), f = stand(t), n = t.reihen.length, voll = f >= n, r = t.reihen[Math.min(f, n - 1)];

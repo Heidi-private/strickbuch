@@ -127,3 +127,4 @@ input:focus-visible { outline:3px solid #E08A00; outline-offset:1px; }
 .leer { background:#fff; border-radius:14px; padding:24px; max-width:560px; font-size:19px; line-height:1.4; } .leer .weiter { margin-top:16px; width:100%; min-height:60px; border-radius:14px; font-size:20px; }
 .ergebnis { background:#E0EEEF; border-radius:12px; padding:12px 16px; color:var(--tinte); margin:0 0 8px; } #fenster .zeile > div { flex:1 1 260px; }
 #fenster .zeile > .stufe, #fenster .zeile > .wahl { flex:none; }
+.strumpf small b { font-size:inherit; color:var(--tinte); }

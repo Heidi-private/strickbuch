@@ -43,7 +43,7 @@ function pruefeStrumpf(s) {
   if (!s || !istKennung(s.id) || !istKennung(s.muster) || !istZahl(s.maschen) || !Array.isArray(s.socken) || s.socken.length !== 2) return null;
   const o = s.optionen || {};
   return { id: s.id, muster: s.muster, groesse: String(s.groesse).slice(0, 20), name: String(s.name || "").slice(0, 100), maschen: s.maschen, angelegt: +s.angelegt || Date.now(),
-    socke: s.socke === 1 ? 1 : 0, socken: s.socken.map(x => ({ fertig: nurZahlen(x.fertig), teil: String(x.teil), geaendert: +x.geaendert || 0 })), start: nurZahlen(s.start),
+    socke: s.socke === 1 ? 1 : 0, socken: s.socken.map(x => ({ fertig: nurZahlen(x.fertig), teil: String(x.teil), ...(istKennung(x.zuletzt) && { zuletzt: x.zuletzt }), geaendert: +x.geaendert || 0 })), start: nurZahlen(s.start),
     optionen: { reihen: nurZahlen(o.reihen), ...(istZahl(o.aufnahme) && { aufnahme: o.aufnahme }), ...(["muster", "glatt"].includes(o.oberfuss) && { oberfuss: o.oberfuss }) },
     notizen: nurTexte(s.notizen), optionenGeaendert: +s.optionenGeaendert || 0, notizGeaendert: +s.notizGeaendert || 0, nameGeaendert: +s.nameGeaendert || 0 };
 }
