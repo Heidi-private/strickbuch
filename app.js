@@ -38,6 +38,20 @@ function sichern() {
   catch (e) { speicherOk = false; }
   if (!speicherOk) melde("Achtung: Der Fortschritt kann hier nicht gespeichert werden.");
 }
+// Reste aus der Zeit, als Zurückgehen die späteren Teile nicht mitnahm: Steht die Socke mitten in einem Teil, zählen spätere nicht.
+function bereinige(d) {
+  if (d.derReiheNach) return;
+  d.struempfe.forEach(s => {
+    const m = MUSTER.find(x => x.id === s.muster);
+    if (!m) return;
+    const plan = strickplan(fuerStrumpf(m, s), s.optionen);
+    s.socken.forEach(x => {
+      const i = plan.findIndex(t => t.id === x.teil);
+      if (i >= 0 && (x.fertig[x.teil] || 0) < plan[i].reihen.length && plan.slice(0, i).every(t => (x.fertig[t.id] || 0) >= t.reihen.length)) plan.slice(i + 1).forEach(t => { delete x.fertig[t.id]; });
+    });
+  });
+  if (d.struempfe.every(s => MUSTER.some(x => x.id === s.muster))) d.derReiheNach = true;
+}
 // Ist die App noch in einem anderen Fenster offen, dessen neueren Stand übernehmen
 function uebernimmAnderesFenster() {
   let text = null;
@@ -130,21 +144,21 @@ function zeigeListe(muster) {
   const stand = s => { const plan = strickplan(fuerStrumpf(muster, s), s.optionen), alle = plan.reduce((n, t) => n + t.reihen.length, 0);
     return s.socken.map((x, i) => {
       const gestrickt = t => Math.min(x.fertig[t.id] || 0, t.reihen.length), n = plan.reduce((k, t) => k + gestrickt(t), 0);
-      // Teil, an dem zuletzt gestrickt wurde (nicht der zuletzt nur angesehene)
-      const t = [x.zuletzt, x.teil].map(id => plan.find(t => t.id === id)).find(t => t && gestrickt(t)) || [...plan].reverse().find(gestrickt);
+      // Genannt wird der erste angefangene, noch offene Teil. Gibt es keinen, der letzte fertige.
+      const t = plan.find(t => gestrickt(t) && gestrickt(t) < t.reihen.length) || [...plan].reverse().find(gestrickt);
       const text = n >= alle ? "fertig" : !n ? "noch nicht begonnen"
         : `<b>${t.name} ${gestrickt(t) >= t.reihen.length ? "fertig" : `${gestrickt(t)} von ${t.reihen.length} Reihen`}</b>, ganze Socke ${n} von ${alle}`;
-      return `<span class="balken"><i style="width:${n / alle * 100}%"></i></span><small>Socke ${i + 1}: ${text}</small>`; }).join(""); };
+      return `<button class="oeffnen sockenzeile" data-s="${i}"><span class="balken"><i style="width:${n / alle * 100}%"></i></span><small>Socke ${i + 1}: ${text}</small></button>`; }).join(""); };
   $("#app").innerHTML = `<main class="uebersicht"><button class="zurueck" id="heim">‹ Übersicht</button>
     <div class="auswahl"><img src="${muster.foto}" alt=""><div><h1>${esc(muster.name)}</h1><p class="wozu">${liste.length ? "Welchen Strumpf möchtest du stricken?" : "Lege zuerst einen Strumpf mit seiner Schuhgröße an."}</p>
-    ${liste.map(s => `<div class="strumpf" data-id="${s.id}"><button class="oeffnen"><b>${esc(nameVon(s))}</b><small>${s.maschen} Maschen, angelegt am ${new Date(s.angelegt).toLocaleDateString("de-DE")}</small>${stand(s)}</button>
+    ${liste.map(s => `<div class="strumpf" data-id="${s.id}"><div class="daten"><button class="oeffnen"><b>${esc(nameVon(s))}</b><small>${s.maschen} Maschen, angelegt am ${new Date(s.angelegt).toLocaleDateString("de-DE")}</small></button>${stand(s)}</div>
       <div class="neben"><button class="knopf aendern">Umbenennen</button><button class="knopf warn loesche">Löschen</button></div></div>`).join("")}
     <button class="weiter neu" id="neu">Neuer Strumpf</button></div></div></main>`;
   $("#heim").onclick = () => location.hash = "";
   $("#neu").onclick = () => fensterNeu(muster);
   document.querySelectorAll(".strumpf").forEach(k => {
     const s = daten.struempfe.find(x => x.id === k.dataset.id);
-    k.querySelector(".oeffnen").onclick = () => location.hash = `${muster.id}/${s.id}`;
+    k.querySelectorAll(".oeffnen").forEach(b => b.onclick = () => { if (b.dataset.s) { s.socke = +b.dataset.s; sichern(); } location.hash = `${muster.id}/${s.id}`; });
     k.querySelector(".aendern").onclick = () => fensterUmbenennen(muster, s);
     k.querySelector(".loesche").onclick = () => { const i = daten.struempfe.indexOf(s);
       daten.struempfe.splice(i, 1); sichern(); zeigeListe(muster);
@@ -293,7 +307,20 @@ const teilJetzt = () => plan.find(t => t.id === socke().teil) || plan[0];
 const stand = t => Math.min(socke().fertig[t.id] || 0, t.reihen.length);
 const istFertig = t => stand(t) >= t.reihen.length;
 const offen = () => { const i = plan.indexOf(teilJetzt()); return [...plan.slice(i + 1), ...plan.slice(0, i)].find(t => !istFertig(t)); };
-function setze(t, n) { $("#meldung").className = ""; const s = socke(); s.fertig[t.id] = n; s.teil = s.zuletzt = t.id; s.geaendert = Date.now(); sichern(); }
+// Eine Socke wird der Reihe nach gestrickt. Deshalb gehen die anderen Teile mit:
+// Zurück in einem Teil stellt alle späteren auf 0, Weiterstricken in einem Teil macht alle früheren fertig.
+// Wurde dabei etwas mitgeändert, kommt eine Meldung mit "Rückgängig".
+function setze(t, n) {
+  $("#meldung").className = "";
+  const s = socke(), pr = p, alt = JSON.stringify(s), vorher = stand(t), i = plan.indexOf(t), mit = [];
+  if (n < vorher) plan.slice(i + 1).forEach(x => { if (s.fertig[x.id]) { s.fertig[x.id] = 0; mit.push(x.name); } });
+  else plan.slice(0, i).forEach(x => { if (stand(x) < x.reihen.length) { s.fertig[x.id] = x.reihen.length; mit.push(x.name); } });
+  s.fertig[t.id] = n; s.teil = t.id; s.geaendert = Date.now();
+  sichern();
+  const rueck = () => { if (p !== pr) return; delete s.zuletzt; Object.assign(s, JSON.parse(alt), { geaendert: Date.now() }); p.socke = p.socken.indexOf(s); sichern(); male(); };
+  const liste = mit.length > 1 ? `${mit.slice(0, -1).join(", ")} und ${mit[mit.length - 1]}` : mit[0];
+  return { rueck, text: mit.length ? `${liste} ${mit.length > 1 ? "sind" : "ist"} jetzt ${n < vorher ? "wieder auf 0" : "als fertig markiert"}.` : "" };
+}
 
 function male(nachOben) {
   const s = socke(), t = teilJetzt(), f = stand(t), n = t.reihen.length, voll = f >= n, r = t.reihen[Math.min(f, n - 1)];
@@ -330,19 +357,21 @@ function weiter() {
     else { location.hash = ""; return; }
     sichern(); return male(true);
   }
-  setze(t, f + 1); male();
+  const x = setze(t, f + 1); male();
+  if (x.text) melde(x.text, x.rueck);
 }
 function zurueck() {
   let t = teilJetzt();
   if (stand(t) === 0) { t = plan[plan.indexOf(t) - 1]; if (!t) return; if (stand(t) === 0) { socke().teil = t.id; sichern(); return male(true); } }
-  setze(t, stand(t) - 1); male();
+  const x = setze(t, stand(t) - 1); male();
+  if (x.text) melde(x.text, x.rueck);
 }
 function springe(nr) {                    // auf eine Reihe tippen: dort weiterstricken
-  const t = teilJetzt(), alt = stand(t), s = socke(), sock = p.socke;
-  if (nr === alt + 1) return;
-  setze(t, nr - 1); male();
+  const t = teilJetzt();
+  if (nr === stand(t) + 1) return;
+  const x = setze(t, nr - 1); male();
   const r = t.reihen[nr - 1];
-  melde(`Weiter bei ${r.art} ${r.nrAnzeige || nr}`, () => { p.socke = sock; s.fertig[t.id] = alt; s.teil = t.id; s.geaendert = Date.now(); sichern(); male(); });
+  melde(`Weiter bei ${r.art} ${r.nrAnzeige || nr}. ${x.text}`, x.rueck);
 }
 
 // ---------- Fenster ----------

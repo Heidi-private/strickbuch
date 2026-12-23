@@ -128,3 +128,5 @@ input:focus-visible { outline:3px solid #E08A00; outline-offset:1px; }
 .ergebnis { background:#E0EEEF; border-radius:12px; padding:12px 16px; color:var(--tinte); margin:0 0 8px; } #fenster .zeile > div { flex:1 1 260px; }
 #fenster .zeile > .stufe, #fenster .zeile > .wahl { flex:none; }
 .strumpf small b { font-size:inherit; color:var(--tinte); }
+.strumpf .daten { flex:1; min-width:0; padding:8px 0; } .strumpf .oeffnen { width:100%; border-radius:10px; padding:8px 20px; } .sockenzeile .balken { margin-top:0; }
+.kopf .wahl button[aria-pressed=true] { background:var(--petrol); color:#fff; }
