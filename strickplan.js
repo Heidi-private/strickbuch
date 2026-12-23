@@ -11,7 +11,12 @@ const ZEICHEN = {
   abh:    { kurz: "abh", text: "1 M abheben (abh)" },
   doppel: { kurz: "Doppelmasche", text: "1. M mit Faden als Doppelmasche abheben" },
   ueber:  { kurz: "überziehen", text: "1 M abheben, 1 re, abgehobene M drüberziehen" },
-  liZus:  { kurz: "2 li zusammen", text: "2 M links zusammenstricken" }
+  liZus:  { kurz: "2 li zusammen", text: "2 M links zusammenstricken" },
+  reZus:  { kurz: "2 re zusammen", text: "2 M rechts zusammenstricken" },
+  um:     { kurz: "Umschlag", text: "1 Umschlag" },
+  saum:   { kurz: "mit Anschlag zusammen", text: "1 M mit 1 M der Anschlagkante rechts zusammenstricken" },
+  beide:  { kurz: "von beiden Nadeln zusammen", text: "je 1 M von beiden Nadeln rechts zusammenstricken" },
+  dreh:   { breite: 6, kurz: "6 M drehen", text: "6 M rechts stricken, dann die linke Nadel einmal rundherum drehen" }
 };
 
 function zellenAus(folge) {
@@ -35,11 +40,59 @@ function musterRunde(schrift, r) {
 }
 const viele = (z, n) => Array(n).fill(z);
 
+// ---------- Bundmuster ----------
+// folge = Rippen, die sich in jeder Runde wiederholen. abschnitte = Muster aus mehreren Schritten.
+// beginn und worte = Wortlaut der eigenen Anleitung, wird neben dem Raster gezeigt.
+const glatt = (n, zuerst) => Array.from({ length: n }, (_, i) => ({ zeichen: viele("re", 12), text: `${i === 0 && zuerst ? zuerst + " " : ""}Alle Maschen rechts.` }));
+const abwechselnd = (x, y) => Array.from({ length: 12 }, (_, i) => i % 2 ? y : x);
+const BUNDMUSTER = {
+  rippe11v: { name: "1 re verschränkt, 1 li", folge: ["reV", "li"] },
+  rippe11:  { name: "1 re, 1 li", folge: ["re", "li"] },
+  rippe22:  { name: "2 re, 2 li", folge: ["re", "re", "li", "li"] },
+  rippe31:  { name: "3 re, 1 li", folge: ["re", "re", "re", "li"] },
+  maeuse: { name: "Mäusezähnchen", info: "Gezackte Kante, wird nach innen umgeklappt", vorschau: [viele("re", 12), abwechselnd("reZus", "um"), viele("re", 12)],
+    beginn: M => `${M} Maschen`,
+    abschnitte: M => [
+      { name: "Innenseite", worte: ["8 Reihen glatt re"], seite: 0, reihen: glatt(8, `${M} M anschlagen.`) },
+      { name: "Lochrunde", worte: ["2 re zus stricken, 1 Umschlag, … wiederholen bis Rundenende"], seite: 0, reihen: [{ zeichen: abwechselnd("reZus", "um"), text: `${M / 2} ×: 2 re zusammenstricken, 1 Umschlag` }] },
+      { name: "Außenseite", worte: ["nächste Reihe alle M re str", "dann 8 Reihen glatt re"], seite: 0, reihen: [{ zeichen: viele("re", 12), text: "Alle Maschen rechts, auch die Umschläge." }, ...glatt(8)] },
+      { name: "Umklappen", worte: ["dann Rand nach innen umklappen und re zus str"], seite: 0, reihen: [{ zeichen: viele("saum", 12), text: `Rand nach innen umklappen. ${M} ×: 1 M mit 1 M der Anschlagkante rechts zusammenstricken` }] }
+    ] },
+  rollrand: { name: "Rollrand", info: "Drei Ränder, ineinandergelegt und zusammengestrickt", vorschau: [viele("re", 12), viele("beide", 12), viele("re", 12)],
+    beginn: M => `${M} Maschen`,
+    abschnitte: M => [
+      { name: "Rollrand 1", worte: ["Rollrand 1: 24 Reihen glatt re"], reihen: glatt(24, `${M} M anschlagen.`) },
+      { name: "Rollrand 2", worte: ["Rollrand 2: 20 Reihen glatt re"], reihen: glatt(20, `${M} M neu anschlagen.`) },
+      { name: "Rollrand 3", worte: ["Rollrand 3: 18 Reihen glatt re"], reihen: glatt(18, `${M} M neu anschlagen.`) },
+      { name: "Zusammenstricken", worte: ["zuerst Rollrand 1 und 2 ineinander legen und zusammen stricken", "dann Rollrand 3 darüber legen und wieder zusammenstricken"], reihen: [
+        { zeichen: viele("beide", 12), text: `Rollrand 1 und 2 ineinanderlegen. ${M} ×: je 1 M von beiden Nadeln rechts zusammenstricken` },
+        { zeichen: viele("beide", 12), text: `Rollrand 3 darüberlegen. ${M} ×: je 1 M von beiden Nadeln rechts zusammenstricken` }] }
+    ] },
+  schwupdiloop: { name: "Schwupdiloop", info: "Gedrehter Rand, beginnt in Reihen auf einer Nadel", vorschau: [viele("re", 12), ["dreh", "dreh"], viele("li", 12)],
+    beginn: M => `${M} Maschen, alles auf einer Nadel lassen`,
+    abschnitte: M => [
+      { name: "Kraus rechts", worte: ["8 Reihen kraus re"], seite: 0, reihen: Array.from({ length: 8 }, (_, i) => ({ art: "Reihe", zeichen: viele("re", 12), text: i ? "Alle Maschen rechts, wenden." : `${M} M anschlagen und alle auf einer Nadel lassen. Alle Maschen rechts, wenden.` })) },
+      { name: "Drehen", worte: ["dann immer 6 M re str, li Nadel einmal rundrum drehen, dann wieder 6 M str usw. bis zum Ende der Reihe", "Rückreihe linke Maschen str"], seite: 0, reihen: [
+        { art: "Reihe", zeichen: ["dreh", "dreh"], text: `${Math.floor(M / 6)} ×: 6 re, linke Nadel einmal rundherum drehen${M % 6 ? `. Am Ende noch ${M % 6} re` : ""}, wenden.` },
+        { art: "Reihe", zeichen: viele("li", 12), text: "Rückreihe: alle Maschen links." }] }
+    ] }
+};
+const festeReihen = id => { const b = BUNDMUSTER[id]; return b && b.abschnitte ? b.abschnitte(64).reduce((n, a) => n + a.reihen.length, 0) : 0; };
+
 const BAU = {
   bund(t, m, o) {
-    const folge = Array.from({ length: 16 }, (_, i) => t.folge[i % t.folge.length]);
-    return Array.from({ length: o.reihen[t.id] }, () => ({
-      zellen: zellenAus(folge), spalten: 16, text: `${m.maschen / t.folge.length} ×: ${textAus(t.folge)}` }));
+    const b = BUNDMUSTER[o.bundmuster], n = o.reihen[t.id];
+    if (!b || b.folge) {                    // Rippen: jede Runde gleich, Anzahl frei
+      const folge = b ? b.folge : t.folge, bild = Array.from({ length: 16 }, (_, i) => folge[i % folge.length]);
+      return Array.from({ length: n }, () => ({ zellen: zellenAus(bild), spalten: 16, text: `${m.maschen / folge.length} ×: ${textAus(folge)}` }));
+    }
+    // Muster aus mehreren Abschnitten. Zusätzliche Runden kommen glatt rechts ans Ende.
+    const reihen = b.abschnitte(m.maschen).flatMap((a, seite) => a.reihen.map((r, i) => ({ art: "Runde", spalten: r.zeichen.reduce((s, z) => s + (ZEICHEN[z].breite || 1), 0),
+      zellen: zellenAus(r.zeichen), text: r.text, ...(r.art && { art: r.art }), abschnitt: a.name, seite: a.seite ?? seite, ...(a.seite === undefined && { nrAnzeige: i + 1, vonAnzeige: a.reihen.length }), unter: a.name })));
+    const fest = reihen.length, letzteSeite = reihen[fest - 1].seite + 1;
+    for (let i = fest; i < n; i++) reihen.push({ art: "Runde", spalten: 12, zellen: zellenAus(viele("re", 12)), text: "Alle Maschen rechts.", abschnitt: "Zusätzlich", unter: "zusätzlich, glatt rechts",
+      seite: letzteSeite + Math.floor((i - fest) / 16) });
+    return reihen;
   },
   schaft(t, m, o) {
     const s = m.strickschrift, n = o.reihen[t.id], saetze = Math.floor(n / s.runden), rest = n % s.runden;
@@ -148,6 +201,8 @@ const SEITE = { fersenwand: 10, spickel: 17, kaeppchen: 14, spitze: 99 };   // R
 // Teile mit einstellbarer Reihenzahl. Die Fersenwand hat immer Hin- und Rückreihe, deshalb in Zweierschritten.
 const VARIABEL = { bund: { min: 1, schritt: 1 }, schaft: { min: 1, schritt: 1 }, fersenwand: { min: 16, schritt: 2 }, fuss: { min: 1, schritt: 1 } };
 const HOECHSTENS = 300;
+// Grenzen eines Teils. Ein Bundmuster aus mehreren Schritten kann nicht kürzer werden als seine Anleitung.
+const grenzen = (t, optionen = {}) => { const v = VARIABEL[t.typ], fest = t.typ === "bund" ? festeReihen(optionen.bundmuster) : 0; return v && fest ? { ...v, min: fest } : v; };
 
 // ---------- Größen ----------
 const zahlAus = groesse => { const z = String(groesse).match(/\d+/g); return z ? +z[z.length - 1] : NaN; };   // "42/43" zählt als 43
@@ -184,18 +239,18 @@ function fuerStrumpf(m, strumpf) {
   return { ...m, maschen: M, strickschrift: { ...s, breite, notiert }, teile, eigen };
 }
 
-function vorgaben(m) {
+function vorgaben(m, optionen = {}) {
   const reihen = {};
-  m.teile.forEach(t => { if (VARIABEL[t.typ]) reihen[t.id] = t.typ === "schaft" ? t.saetze * m.strickschrift.runden : t.anzahl; });
+  m.teile.forEach(t => { if (VARIABEL[t.typ]) reihen[t.id] = t.typ === "schaft" ? t.saetze * m.strickschrift.runden : t.typ === "bund" && festeReihen(optionen.bundmuster) || t.anzahl; });
   return { reihen, oberfuss: m.oberfuss };
 }
 // Vorgaben der Anleitung mit den eigenen Änderungen zusammenführen
 function einstellungen(m, optionen = {}) {
-  const v = vorgaben(m), reihen = { ...v.reihen, ...optionen.reihen };
+  const v = vorgaben(m, optionen), reihen = { ...v.reihen, ...optionen.reihen };
   const wand = m.teile.find(t => t.typ === "fersenwand"), spickel = m.teile.find(t => t.typ === "spickel");
   // Maschenaufnahme am Fersenrand: wie in der Anleitung, bei geänderter Fersenwand die Hälfte der Reihen
   const vorschlag = reihen[wand.id] === v.reihen[wand.id] ? spickel.aufnahme : reihen[wand.id] / 2;
-  return { oberfuss: optionen.oberfuss || v.oberfuss, reihen, aufnahmeVorschlag: vorschlag, aufnahme: optionen.aufnahme || vorschlag };
+  return { bundmuster: optionen.bundmuster, oberfuss: optionen.oberfuss || v.oberfuss, reihen, aufnahmeVorschlag: vorschlag, aufnahme: optionen.aufnahme || vorschlag };
 }
 function strickplan(m, optionen) {
   const o = einstellungen(m, optionen), nachId = {};
@@ -207,9 +262,9 @@ function strickplan(m, optionen) {
     let seite = 0;
     reihen.forEach((r, i) => {
       if (i && (i % jeSeite === 0 && i !== reihen.length - zuKurz || (reihen.schnitt || []).includes(i + 1))) seite++;
-      Object.assign(r, { nr: i + 1, seite, art: inReihen ? "Reihe" : "Runde" });
+      Object.assign(r, { nr: i + 1, seite: r.seite ?? seite, art: r.art || (inReihen ? "Reihe" : "Runde") });
     });
-    return (nachId[t.id] = { id: t.id, typ: t.typ, name: t.name, art: inReihen ? "Reihe" : "Runde", reihen });
+    return (nachId[t.id] = { id: t.id, typ: t.typ, name: t.name, art: inReihen || reihen.some(r => r.art === "Reihe") ? "Reihe" : "Runde", reihen });
   });
 }
-if (typeof module !== "undefined") module.exports = { groessenVorschlag, fuerStrumpf, maschenGrenzen, strickplan, vorgaben, einstellungen, ZEICHEN };
+if (typeof module !== "undefined") module.exports = { BUNDMUSTER, festeReihen, groessenVorschlag, fuerStrumpf, maschenGrenzen, strickplan, vorgaben, einstellungen, ZEICHEN };

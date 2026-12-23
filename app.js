@@ -213,6 +213,11 @@ function zeichen(z, x, y, w, h) {         // Zeichen in ein Kästchen malen
     case "doppel": return `<path d="M${cx - r * .4} ${cy - r}v${2 * r}M${cx + r * .4} ${cy - r}v${2 * r}" stroke="#B3471D" ${L}/>`;
     case "ueber":  return `<path d="M${cx - r} ${cy - r}L${cx + r} ${cy + r}" stroke="#B3471D" ${L}/>`;
     case "liZus":  return `<path d="M${cx + r} ${cy - r}L${cx - r} ${cy + r}M${cx - r * 1.4} ${cy + r}h${r * 2.8}" stroke="#B3471D" ${L}/>`;
+    case "reZus":  return `<path d="M${cx + r} ${cy - r}L${cx - r} ${cy + r}" stroke="#1F6F78" ${L}/>`;
+    case "um":     return `<circle cx="${cx}" cy="${cy}" r="${r * .75}" stroke="#1F6F78" ${L}/>`;
+    case "saum":   return `<path d="M${cx - r * .8} ${cy + r}V${cy}a${r * .8} ${r * .8} 0 0 1 ${r * 1.6} 0V${cy + r}" stroke="#B3471D" ${L}/>`;
+    case "beide":  return `<path d="M${cx - r * .8} ${cy + r}L${cx} ${cy}L${cx + r * .8} ${cy + r}M${cx} ${cy}V${cy - r}" stroke="#B3471D" ${L}/>`;
+    case "dreh":   return `<path d="M${x + w * .06} ${cy + r * .7}H${cx}C${cx + r * 3} ${cy - r * 1.6} ${cx - r * 3} ${cy - r * 1.6} ${cx} ${cy + r * .7}H${x + w * .94}" stroke="#B3471D" fill="none" stroke-width="2.8"/>`;
     case "zopf6L": return `<path d="M${x + w * .03} ${cy - r * .7}H${x + w * .42}L${x + w * .58} ${cy + r * .7}H${x + w * .97}" stroke="#B3471D" fill="none" stroke-width="3.2"/>`;
   }
   return "";
@@ -227,7 +232,7 @@ function raster(reihen, fertig, breite, enger) {
     r.zellen.forEach(c => {
       const x = W - c.b * cw, w = (c.b - c.a + 1) * cw;
       o.push(`<rect x="${x}" y="${y}" width="${w}" height="${ch}" fill="${c.aus ? "#DDE6E7" : "#fff"}" stroke="#C3CED0"/>`);
-      if (c.z === "zopf6L") for (let k = 1; k < 6; k++) o.push(`<path d="M${x + k * cw} ${y}v${ch}" stroke="#C3CED0"/>`);
+      if (ZEICHEN[c.z]?.breite) for (let k = 1; k < ZEICHEN[c.z].breite; k++) o.push(`<path d="M${x + k * cw} ${y}v${ch}" stroke="#C3CED0"/>`);
       if (!c.aus) o.push(zeichen(c.z, x, y, w, ch));
     });
     const an = r.zellen.filter(c => !c.aus), x0 = W - Math.max(...an.map(c => c.b)) * cw, w0 = W - (Math.min(...an.map(c => c.a)) - 1) * cw - x0;
@@ -241,18 +246,31 @@ function raster(reihen, fertig, breite, enger) {
 }
 // Schaft: Leiste mit allen Mustersätzen und den einzelnen Reihen danach
 function satzleiste(t, f) {
+  if (t.reihen[0].abschnitt) {              // Bundmuster aus mehreren Schritten
+    const teile = [];
+    t.reihen.forEach((r, i) => { const x = teile[teile.length - 1]; if (x && x.name === r.abschnitt) x.bis = i + 1; else teile.push({ name: r.abschnitt, von: i, bis: i + 1 }); });
+    return `<ol class="saetze" aria-label="Aufbau des Bundes">${teile.map(x => `<li class="${f >= x.bis ? "voll" : f >= x.von ? "jetzt" : ""}">${x.name}</li>`).join("")}</ol>`;
+  }
   if (t.typ !== "schaft") return "";
   const S = m.strickschrift.runden, n = t.reihen.length, stuecke = [];
   for (let i = 0; i < n; i += S) stuecke.push([i, Math.min(i + S, n)]);
   return `<ol class="saetze" aria-label="Aufbau des Schafts">${stuecke.map(([von, bis], i) =>
     `<li class="${f >= bis ? "voll" : f >= von ? "jetzt" : ""}">${bis - von === S ? `Mustersatz ${i + 1}` : `${i ? "+ " : ""}${anzahlReihen(bis - von)}`}</li>`).join("")}</ol>`;
 }
+// Anleitungstext eines Bundmusters im eigenen Wortlaut, Schritt für Schritt. f = gestrickte Reihen, ohne f nur der Text
+function bundText(b, f) {
+  let bis = 0;
+  return `<ol class="worte"><li${f > 0 ? ' class="voll"' : ""}>${b.beginn(m.maschen)}</li>${b.abschnitte(m.maschen).map(a => {
+    const von = bis; bis += a.reihen.length;
+    const lage = f === undefined ? "" : f >= bis ? "voll" : f >= von ? "jetzt" : "";
+    return `<li class="${lage}">${a.worte.join("<br>")}</li>`; }).join("")}</ol>`;
+}
 // Alles, was in der Legende stehen kann: die Zeichen der Strickschrift und drei Sonderfälle
 const ERKLAERUNG = { ...Object.fromEntries(Object.entries(ZEICHEN).map(([z, x]) => [z, x.text])),
   aus: "wird in dieser Reihe nicht gestrickt", abnSpickel: "je Seite 1 M abnehmen", abnSpitze: "auf jeder Nadel 1 M abnehmen" };
 function legendenBild(z, h = 24) {
   if (z.startsWith("abn")) return `<span class="k abn">Abn</span>`;
-  const w = (z === "zopf6L" ? 68 : 34) * h / 24;
+  const w = (ZEICHEN[z]?.breite ? 68 : 34) * h / 24;
   return `<svg width="${w}" height="${h}"><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" fill="${z === "aus" ? "#DDE6E7" : "#fff"}" stroke="#C3CED0"/>${zeichen(z, 0, 0, w, h)}</svg>`;
 }
 function legende(teil) {
@@ -299,7 +317,7 @@ function zeigeStrumpf(muster, strumpf) {
   document.querySelectorAll("#socken button").forEach(b => b.onclick = () => { p.socke = +b.dataset.s; sichern(); male(true); });
   $("#mehr").onclick = () => fensterReihen(teilJetzt()); $("#plus").onclick = weiter; $("#minus").onclick = zurueck;
   $(".links").onclick = e => { const el = e.target.closest("[data-teil]"); if (el) { socke().teil = el.dataset.teil; sichern(); male(true); } };
-  $(".inhalt").onclick = e => { const l = e.target.closest("[data-zeichen]"); if (l) return fensterBeschreibung(l.dataset.zeichen); if (e.target.closest("#reihen")) return fensterReihen(teilJetzt()); const g = e.target.closest(".reihe"); if (g) springe(+g.dataset.nr); };
+  $(".inhalt").onclick = e => { const l = e.target.closest("[data-zeichen]"); if (l) return fensterBeschreibung(l.dataset.zeichen); if (e.target.closest("#bundwahl")) return fensterBund(); if (e.target.closest("#reihen")) return fensterReihen(teilJetzt()); const g = e.target.closest(".reihe"); if (g) springe(+g.dataset.nr); };
   male(true);
 }
 const socke = () => p.socken[p.socke];
@@ -333,8 +351,9 @@ function male(nachOben) {
   const inhalt = $(".inhalt"), cs = getComputedStyle(inhalt), breite = inhalt.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const naechster = offen(), alles = voll && !naechster;
   const kopf = alles ? `Socke ${p.socke + 1} ist fertig` : voll ? `<b class="teilname">${t.name}</b> ist fertig` : `<b class="teilname">${t.name}</b> ${r.art} ${r.nrAnzeige || r.nr} von ${r.vonAnzeige || n}`;
-  const seite = enger => inhalt.innerHTML = `<div class="titel"><h2>${kopf}</h2><p>${voll ? "" : r.unter || ""}</p>${VARIABEL[t.typ] ? `<button class="knopf klein" id="reihen">Reihen ändern</button>` : ""}</div>
-    <p class="anweisung">${voll ? alles ? `Alle ${plan.reduce((x, y) => x + y.reihen.length, 0)} Runden und Reihen sind gestrickt.` : `Alle ${n} ${t.art}n sind gestrickt.${VARIABEL[t.typ] ? " Noch nicht lang genug? Dann füge Reihen hinzu." : ""}` : r.text}</p>${satzleiste(t, f)}${raster(t.reihen.filter(x => x.seite === r.seite), f, breite, enger)}${legende(t)}`;
+  const gewaehlt = t.typ === "bund" && BUNDMUSTER[p.optionen.bundmuster], bund = gewaehlt && gewaehlt.abschnitte ? gewaehlt : null;   // Muster mit eigenem Anleitungstext
+  const seite = enger => inhalt.innerHTML = `<div class="titel"><h2>${kopf}</h2><p>${voll ? "" : r.unter || ""}</p><span class="knoepfe">${t.typ === "bund" ? `<button class="knopf klein" id="bundwahl">Muster wählen</button>` : ""}${VARIABEL[t.typ] ? `<button class="knopf klein" id="reihen">Reihen ändern</button>` : ""}</span></div>
+    <p class="anweisung">${voll ? alles ? `Alle ${plan.reduce((x, y) => x + y.reihen.length, 0)} Runden und Reihen sind gestrickt.` : `Alle ${n} ${t.art}n sind gestrickt.${VARIABEL[t.typ] ? " Noch nicht lang genug? Dann füge Reihen hinzu." : ""}` : r.text}</p>${satzleiste(t, f)}${bund ? `<div class="nebeneinander"><div>` : ""}${raster(t.reihen.filter(x => x.seite === r.seite), f, bund && breite > 700 ? 490 : breite, enger)}${bund ? `</div><section class="anleitung"><h3>Anleitung: ${bund.name}</h3>${bundText(bund, f)}</section></div>` : ""}${legende(t)}`;
   // Passt nicht alles auf den Bildschirm, werden die Reihen etwas flacher, damit die Legende sichtbar bleibt.
   seite(0);
   const zuViel = inhalt.scrollHeight - inhalt.clientHeight;
@@ -473,11 +492,12 @@ function laenge(typ, n) {
   if (typ !== "schaft" || !saetze) return anzahlReihen(n);
   return `${anzahlSaetze(saetze)}${rest ? ` und ${anzahlReihen(rest)}` : ""} (${anzahlReihen(n)})`;
 }
-const herkunft = id => m.eigen[id] ? `Vorgabe für Gr. ${esc(p.groesse)}` : "Anleitung";
+const herkunft = id => id === "bund" && festeReihen(p.optionen.bundmuster) ? esc(BUNDMUSTER[p.optionen.bundmuster].name) : m.eigen[id] ? `Vorgabe für Gr. ${esc(p.groesse)}` : "Anleitung";
 // Einstellungen ändern (gelten für beide Socken). Liefert eine Funktion, die alles wieder zurücksetzt.
 function stelleEin(neu) {
   const alt = JSON.stringify({ optionen: p.optionen, socken: p.socken }), pr = p;
   p.optionen = { ...p.optionen, ...neu, reihen: { ...p.optionen.reihen, ...neu.reihen } };
+  Object.keys(p.optionen.reihen).forEach(k => { if (p.optionen.reihen[k] === undefined) delete p.optionen.reihen[k]; });   // undefined = wieder die Vorgabe
   const wand = m.teile.find(t => t.typ === "fersenwand").id;
   if (neu.reihen && wand in neu.reihen) delete p.optionen.aufnahme;      // neue Fersenwand: Aufnahme neu vorschlagen
   const uebernimm = () => { plan = strickplan(m, p.optionen); p.optionenGeaendert = Date.now(); sichern(); male(); };
@@ -486,8 +506,33 @@ function stelleEin(neu) {
   uebernimm();
   return () => { if (p !== pr) return; Object.assign(p, JSON.parse(alt)); uebernimm(); };
 }
+function bundVorschau(reihen) {
+  const b = 14, h = 20;
+  return `<svg class="vorschau" width="${12 * b + 1}" height="${3 * h + 1}" aria-hidden="true">${reihen.map((folge, i) => { const y = (2 - i) * h; let x = 12 * b;
+    return folge.map(z => { const w = (ZEICHEN[z].breite || 1) * b; x -= w; return `<rect x="${x + .5}" y="${y + .5}" width="${w}" height="${h}" fill="#fff" stroke="#C3CED0"/>${zeichen(z, x, y, w, h)}`; }).join(""); }).join("")}</svg>`;
+}
+function fensterBund() {
+  const bund = plan.find(t => t.typ === "bund"), eigene = m.teile.find(t => t.typ === "bund").folge.join();
+  // Steht das Muster der Anleitung schon in der Liste, wird es dort gekennzeichnet
+  const ausAnleitung = Object.keys(BUNDMUSTER).find(k => BUNDMUSTER[k].folge?.join() === eigene), jetzt = p.optionen.bundmuster || ausAnleitung || "";
+  const folge = f => Array.from({ length: 12 }, (_, i) => f[i % f.length]), gestrickt = Math.max(...p.socken.map(s => s.fertig[bund.id] || 0));
+  const liste = [...(ausAnleitung ? [] : [["", { name: "Wie in der Anleitung", folge: eigene.split(",") }]]), ...Object.entries(BUNDMUSTER)];
+  oeffne("Bundmuster wählen", `<p class="stand">Gilt für beide Socken.${gestrickt ? ` Im Bund sind schon ${anzahlReihen(gestrickt)} gestrickt. Sie bleiben gezählt.` : ""}</p>
+    <div class="bundliste">${liste.map(([k, b]) => `<button data-bund="${k}" aria-pressed="${k === jetzt}">${bundVorschau(b.vorschau || [folge(b.folge), folge(b.folge), folge(b.folge)])}<span><b>${b.name}</b><small>${k === ausAnleitung ? "Wie in der Anleitung" : b.info || "Reihenzahl frei wählbar"}${b.abschnitte ? `, ${anzahlReihen(festeReihen(k))}` : ""}</small></span>${b.abschnitte ? bundText(b) : ""}</button>`).join("")}</div>`, true);
+  fenster.scrollTop = 0;
+  fenster.querySelectorAll("[data-bund]").forEach(b => b.onclick = () => {
+    const k = b.dataset.bund;
+    fenster.close();
+    if (k === jetzt) return;
+    // Zwischen Rippen bleibt die Reihenzahl, bei Mustern aus mehreren Schritten gilt deren eigene
+    const neu = { bundmuster: k === ausAnleitung || !k ? undefined : k };
+    if (festeReihen(k) || festeReihen(jetzt)) neu.reihen = { [bund.id]: undefined };
+    const zurueck = stelleEin(neu);
+    male(true); melde(`Bund: ${BUNDMUSTER[k]?.name || "wie in der Anleitung"}`, zurueck);
+  });
+}
 function fensterReihen(t) {
-  const v = VARIABEL[t.typ], n = t.reihen.length, anleitung = vorgaben(m).reihen[t.id], andere = 1 - p.socke, S = m.strickschrift.runden;
+  const v = grenzen(t, p.optionen), n = t.reihen.length, anleitung = vorgaben(m, p.optionen).reihen[t.id], andere = 1 - p.socke, S = m.strickschrift.runden;
   const schaft = t.typ === "schaft";
   let ganze = schaft, k = ganze ? 1 : 2;               // ganze Mustersätze oder einzelne Reihen
   const andereFertig = (p.socken[andere].fertig[t.id] || 0) >= n;
@@ -505,7 +550,7 @@ function fensterReihen(t) {
     const d = ganze ? k * S : k, wort = ganze ? anzahlSaetze(k) : anzahlReihen(k), verloren = stand(t) - (n - d);
     fenster.querySelectorAll("[data-e]").forEach(b => b.setAttribute("aria-pressed", !!b.dataset.e === ganze));
     $("#frage").textContent = ganze ? "Wie viele Mustersätze?" : "Wie viele Reihen?";
-    $("#erklaer").textContent = ganze ? `1 Mustersatz hat ${S} Reihen` : v.schritt === 2 ? "Immer Hin- und Rückreihe zusammen" : schaft ? "Kommen nach dem letzten Mustersatz" : "";
+    $("#erklaer").textContent = ganze ? `1 Mustersatz hat ${S} Reihen` : v.schritt === 2 ? "Immer Hin- und Rückreihe zusammen" : schaft ? "Kommen nach dem letzten Mustersatz" : t.typ === "bund" && festeReihen(p.optionen.bundmuster) ? "Kommen glatt rechts nach dem fertigen Rand" : "";
     $("#dazu").textContent = `${wort} hinzufügen`; $("#weg").textContent = `${wort} löschen`;
     $("#dazu").disabled = n + d > HOECHSTENS; $("#weg").disabled = n - d < v.min; $("#wen").disabled = k <= schritt();
     $("#folge").textContent = n - d < v.min ? `Zum Löschen zu viele: ${anzahlReihen(v.min)} ${v.min === 1 ? "muss" : "müssen"} bleiben.` : verloren > 0 ? `Beim Löschen: ${verloren === 1 ? "1 Reihe davon ist" : `${verloren} Reihen davon sind`} schon gestrickt.` : "";
@@ -519,14 +564,14 @@ function fensterReihen(t) {
   zeige(true);
 }
 function fensterAnpassen() {
-  const o = einstellungen(m, p.optionen), v = vorgaben(m), nr = p.socke + 1;
+  const o = einstellungen(m, p.optionen), v = vorgaben(m, p.optionen), nr = p.socke + 1;
   const stufe = (k, name, wert, hinweis, min, schritt = 1, anzeige = wert) => `<div class="zeile"><div>${name}<small>${hinweis}</small></div><div class="stufe"><button class="knopf" data-k="${k}" data-n="${wert - schritt}" ${wert - schritt < min ? "disabled" : ""} aria-label="${name} weniger">−</button><output>${anzeige}</output><button class="knopf" data-k="${k}" data-n="${wert + schritt}" ${wert + schritt > HOECHSTENS ? "disabled" : ""} aria-label="${name} mehr">+</button></div></div>`;
   const S = m.strickschrift.runden;
   const schaftStufen = t => { const n = o.reihen[t.id];
     return stufe(t.id, "Mustersätze Schaft", n, `Anleitung: ${v.reihen[t.id] / S}, je ${S} Reihen`, 1, S, Math.floor(n / S)) + stufe(t.id, "Einzelne Reihen Schaft", n, `Nach dem letzten Mustersatz. Schaft gesamt: ${anzahlReihen(n)}`, n - n % S, 1, n % S); };
   const oben = fenster.open ? fenster.scrollTop : 0;
   oeffne("Anpassen", `<p class="stand"><b>${esc(nameVon(p))}, ${m.maschen} Maschen.</b> Gilt für beide Socken. Käppchen, Spickel und Spitze ergeben sich aus den Maschen.</p>
-    ${m.teile.filter(t => VARIABEL[t.typ]).map(t => t.typ === "schaft" ? schaftStufen(t) : stufe(t.id, `Reihen ${t.name}`, o.reihen[t.id], `${herkunft(t.id)}: ${v.reihen[t.id]}`, VARIABEL[t.typ].min, VARIABEL[t.typ].schritt)).join("")}
+    ${m.teile.filter(t => VARIABEL[t.typ]).map(t => t.typ === "schaft" ? schaftStufen(t) : stufe(t.id, `Reihen ${t.name}`, o.reihen[t.id], `${herkunft(t.id)}: ${v.reihen[t.id]}`, grenzen(t, p.optionen).min, VARIABEL[t.typ].schritt)).join("")}
     ${stufe("aufnahme", "Maschenaufnahme am Fersenrand", o.aufnahme, `Je Seite. Vorschlag: ${o.aufnahmeVorschlag}`, 10)}
     <div class="zeile"><div>Oberfuß<small>Die Sohle ist immer glatt rechts</small></div><div class="wahl"><button data-o="muster" aria-pressed="${o.oberfuss === "muster"}">Muster</button><button data-o="glatt" aria-pressed="${o.oberfuss === "glatt"}">Glatt rechts</button></div></div>
     <div class="zeile" style="border:0"><div>Socke ${nr} neu beginnen<small>Löscht nur den Fortschritt dieser Socke</small></div><button class="knopf warn" id="neu">Neu beginnen</button></div>`);

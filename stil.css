@@ -53,7 +53,7 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline:3px soli
 .weiter:active { background:#165860; }
 button:disabled { opacity:.45; cursor:default; }
 
-.titel .klein { margin-left:auto; min-height:44px; font-size:16px; align-self:center; }
+.knoepfe { margin-left:auto; align-self:center; display:flex; flex-wrap:wrap; gap:8px; } .titel .klein { min-height:44px; font-size:16px; align-self:center; }
 [hidden] { display:none !important; }
 
 .saetze { display:flex; flex-wrap:wrap; gap:6px; list-style:none; padding:0; margin:2px 0 4px; }
@@ -130,3 +130,11 @@ input:focus-visible { outline:3px solid #E08A00; outline-offset:1px; }
 .strumpf small b { font-size:inherit; color:var(--tinte); }
 .strumpf .daten { flex:1; min-width:0; padding:8px 0; } .strumpf .oeffnen { width:100%; border-radius:10px; padding:8px 20px; } .sockenzeile .balken { margin-top:0; }
 .kopf .wahl button[aria-pressed=true] { background:var(--petrol); color:#fff; }
+.bundliste { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(400px, 100%), 1fr)); gap:12px; margin-top:14px; }
+.bundliste button { display:flex; flex-wrap:wrap; align-items:center; align-content:flex-start; gap:10px 16px; text-align:left; padding:12px; border:1.5px solid #B9C7CA; border-radius:14px; } .bundliste [aria-pressed=true] { border-color:var(--petrol); background:#E0EEEF; box-shadow:0 0 0 1.5px var(--petrol); }
+.bundliste button > span { flex:1 1 150px; min-width:0; } .bundliste .worte { flex:1 1 100%; } .bundliste b { display:block; } .bundliste small { display:block; font-size:15px; line-height:1.35; color:var(--leise); margin-top:3px; } .vorschau { flex:none; }
+/* Anleitungstext neben dem Raster */
+.nebeneinander { display:flex; flex-wrap:wrap; gap:8px 24px; align-items:flex-start; }
+.anleitung { flex:1 1 250px; min-width:0; background:#fff; border-radius:14px; padding:14px 16px; margin-top:8px; } .anleitung h3 { font-size:17px; margin-bottom:8px; }
+.worte { padding-left:1.5em; margin:0; font-size:16px; line-height:1.4; } .worte li { padding:4px 8px; border-radius:8px; } .worte li::marker { font-weight:700; color:var(--petrol); }
+.worte .voll { background:#FFF3B8; } .worte .jetzt { box-shadow:0 0 0 2px var(--tinte); font-weight:600; }
