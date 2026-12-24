@@ -222,9 +222,10 @@ function zeichen(z, x, y, w, h) {         // Zeichen in ein Kästchen malen
   }
   return "";
 }
-function raster(reihen, fertig, breite, enger) {
+// getrennt: Reihennummern als eigenes Bild, damit sie beim seitlichen Schieben stehen bleiben (iPhone)
+function raster(reihen, fertig, breite, enger, getrennt) {
   const sp = reihen[0].spalten, cw = Math.min(46, (breite - 74) / sp), ch = Math.max(19, (reihen.length > 14 ? 26 : 30) - enger);
-  const W = cw * sp, H = ch * reihen.length, o = [];
+  const W = cw * sp, H = ch * reihen.length, o = [], nummern = [];
   let rahmen = "";
   reihen.forEach((r, i) => {
     const y = H - (i + 1) * ch, akt = r.nr === fertig + 1;
@@ -237,11 +238,15 @@ function raster(reihen, fertig, breite, enger) {
     });
     const an = r.zellen.filter(c => !c.aus), x0 = W - Math.max(...an.map(c => c.b)) * cw, w0 = W - (Math.min(...an.map(c => c.a)) - 1) * cw - x0;
     if (r.nr <= fertig) o.push(`<rect x="${x0 - 4}" y="${y + 3}" width="${w0 + 8}" height="${ch - 6}" rx="5" fill="#FFE23D" opacity=".5" style="mix-blend-mode:multiply"/>`);
-    o.push(`<text x="${W + 14}" y="${y + ch / 2 + 6}" font-size="17" font-weight="${akt ? 700 : 500}" fill="#1F2D33">${r.nrAnzeige || r.nr}${r.abnahme ? `<tspan fill="#B3471D" font-size="15"> Abn</tspan>` : ""}</text></g>`);
+    const nummer = x => `<text x="${x}" y="${y + ch / 2 + 6}" font-size="17" font-weight="${akt ? 700 : 500}" fill="#1F2D33">${r.nrAnzeige || r.nr}${r.abnahme ? `<tspan fill="#B3471D" font-size="15"> Abn</tspan>` : ""}</text>`;
+    o.push(`${getrennt ? "" : nummer(W + 14)}</g>`);
+    if (getrennt) nummern.push(`<g class="reihe" data-nr="${r.nr}"><rect y="${y}" width="44" height="${ch}" fill="transparent"/>${nummer(12)}</g>`);
     if (akt) rahmen = `<rect id="aktuell" x="${x0 - 3}" y="${y - 1}" width="${w0 + 6}" height="${ch + 2}" rx="5" fill="none" stroke="#1F2D33" stroke-width="4" pointer-events="none"/>`;
   });
   const schritt = cw < 18 ? 2 : 1;
   for (let i = 1; i <= sp; i++) if (i % schritt === 0 || i === 1) o.push(`<text x="${W - (i - .5) * cw}" y="${H + 17}" font-size="${cw < 26 ? 11 : 13}" text-anchor="middle" fill="#50636A">${i}</text>`);
+  if (getrennt) return `<div class="breit"><div class="schieb"><svg class="raster" width="${W + 12}" height="${H + 28}" viewBox="-6 -5 ${W + 12} ${H + 28}">${o.join("")}${rahmen}</svg></div>
+    <svg class="raster nummern" width="44" height="${H + 28}" viewBox="0 -5 44 ${H + 28}">${nummern.join("")}</svg></div><p class="wischen">‹ zum Verschieben wischen ›</p>`;
   return `<svg class="raster" width="${W + 70}" height="${H + 28}" viewBox="-6 -5 ${W + 70} ${H + 28}">${o.join("")}${rahmen}</svg>`;
 }
 // Schaft: Leiste mit allen Mustersätzen und den einzelnen Reihen danach
@@ -307,13 +312,19 @@ function zeigeStrumpf(muster, strumpf) {
   p = strumpf; m = fuerStrumpf(muster, p); plan = strickplan(m, p.optionen);
   document.title = `${m.name}, ${nameVon(p)}`;
   $("#app").innerHTML = `<div class="stricken">
-    <header class="kopf"><button class="zurueck" id="heim">‹ Auswahl</button><h1>${esc(m.name)} <span class="gr">${esc(nameVon(p))}</span></h1>
-      <div class="wahl" id="socken"><button data-s="0">Socke 1</button><button data-s="1">Socke 2</button></div>
-      <button class="knopf" id="original">Original</button><button class="knopf" id="notizen">Notizen</button><button class="knopf" id="anpassen">Anpassen</button></header>
+    <header class="kopf"><button class="zurueck" id="heim" aria-label="Zurück zur Auswahl">‹<span class="weit"> Auswahl</span></button><h1>${esc(m.name)} <span class="gr">${esc(nameVon(p))}</span></h1>
+      <div class="wahl" id="socken"><button data-s="0" aria-label="Socke 1"><span class="wort">Socke </span>1</button><button data-s="1" aria-label="Socke 2"><span class="wort">Socke </span>2</button></div>
+      <button id="menue" aria-haspopup="true" aria-expanded="false" aria-label="Menü"></button>
+      <div class="werkzeug"><button class="knopf" id="original">Original</button><button class="knopf" id="notizen">Notizen</button><button class="knopf nurschmal" id="mbund">Muster wählen</button><button class="knopf nurschmal" id="mreihen">Reihen ändern</button><button class="knopf" id="anpassen">Anpassen</button></div></header><div class="schatten"></div>
     <nav class="links" aria-label="Strumpfteile"></nav>
     <main class="rechts"><div class="inhalt"></div><div class="fuss"><button class="knopf" id="minus">Zurück</button><button class="knopf" id="mehr" hidden>Reihen hinzufügen</button><button class="weiter" id="plus"></button></div></main></div>`;
   $("#heim").onclick = () => location.hash = m.id;
   $("#original").onclick = fensterOriginal; $("#notizen").onclick = fensterNotizen; $("#anpassen").onclick = fensterAnpassen;
+  // iPhone: Original, Notizen, Reihen ändern und Anpassen stecken im Menü hinter den drei Punkten
+  const menue = auf => { $(".stricken").classList.toggle("offen", auf); $("#menue").setAttribute("aria-expanded", auf); };
+  $("#menue").onclick = () => menue(!$(".stricken").classList.contains("offen"));
+  $(".werkzeug").addEventListener("click", () => menue(false)); $(".schatten").onclick = () => menue(false);
+  $("#mbund").onclick = fensterBund; $("#mreihen").onclick = () => fensterReihen(teilJetzt());
   document.querySelectorAll("#socken button").forEach(b => b.onclick = () => { p.socke = +b.dataset.s; sichern(); male(true); });
   $("#mehr").onclick = () => fensterReihen(teilJetzt()); $("#plus").onclick = weiter; $("#minus").onclick = zurueck;
   const zumTeil = e => { const el = e.target.closest("[data-teil]"); if (el) { socke().teil = el.dataset.teil; sichern(); male(true); } return el; };
@@ -350,26 +361,40 @@ function male(nachOben) {
     const g = stand(x), k = x.reihen.length;
     return `<button class="teil ${g >= k ? "fertig" : ""}" data-teil="${x.id}" aria-current="${x === t}"><b>${x.name}${hatNotiz(x.id) ? stift : ""}</b><span>${g >= k ? "fertig" : g ? `${g} von ${k}` : k}</span></button>`; }).join("");
   links.scrollLeft = lx; links.scrollTop = ly;
+  if (schmal) { const k = links.querySelector("[aria-current=true]").getBoundingClientRect(), l = links.getBoundingClientRect();   // aktuelles Teil in die Leiste holen
+    if (k.left < l.left + 10 || k.right > l.right - 10) links.scrollLeft += k.left + k.width / 2 - l.left - l.width / 2; }
   const inhalt = $(".inhalt"), cs = getComputedStyle(inhalt), breite = inhalt.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const naechster = offen(), alles = voll && !naechster;
   const kopf = alles ? `Socke ${p.socke + 1} ist fertig` : voll ? `<b class="teilname">${t.name}</b> ist fertig` : `<b class="teilname">${t.name}</b> ${r.art} ${r.nrAnzeige || r.nr} von ${r.vonAnzeige || n}`;
   const gewaehlt = t.typ === "bund" && BUNDMUSTER[p.optionen.bundmuster], bund = gewaehlt && gewaehlt.abschnitte ? gewaehlt : null;   // Muster mit eigenem Anleitungstext
-  const seite = enger => inhalt.innerHTML = `<div class="titel"><h2>${kopf}</h2><p>${voll ? "" : r.unter || ""}</p><span class="knoepfe">${t.typ === "bund" ? `<button class="knopf klein" id="bundwahl">Muster wählen</button>` : ""}${VARIABEL[t.typ] ? `<button class="knopf klein" id="reihen">Reihen ändern</button>` : ""}</span></div>
-    <p class="anweisung">${voll ? alles ? `Alle ${plan.reduce((x, y) => x + y.reihen.length, 0)} Runden und Reihen sind gestrickt.` : `Alle ${n} ${t.art}n sind gestrickt.${VARIABEL[t.typ] ? " Noch nicht lang genug? Dann füge Reihen hinzu." : ""}` : r.text}</p>${satzleiste(t, f)}${bund ? `<div class="nebeneinander"><div>` : ""}${raster(t.reihen.filter(x => x.seite === r.seite), f, bund && breite > 700 ? 490 : breite, enger)}${bund ? `</div><section class="anleitung"><h3>Anleitung: ${bund.name}</h3>${bundText(bund, f)}</section></div>` : ""}${legende(t)}`;
+  const bild = t.reihen.filter(x => x.seite === r.seite), spalten = bild[0].spalten, breitesBild = schmal && spalten > 20;
+  // iPhone: breite Raster behalten große Kästchen und werden geschoben, schmale nutzen den Platz bis zum Rand
+  const platz = !schmal ? breite : breitesBild ? spalten * 21 + 74 : bild.some(x => x.abnahme) ? breite : breite + 26;
+  const seite = enger => inhalt.innerHTML = `<div class="fest"><div class="titel"><h2>${kopf}</h2><p>${voll ? "" : r.unter || ""}</p><span class="knoepfe">${t.typ === "bund" ? `<button class="knopf klein" id="bundwahl">Muster wählen</button>` : ""}${VARIABEL[t.typ] ? `<button class="knopf klein" id="reihen">Reihen ändern</button>` : ""}</span></div>
+    <p class="anweisung">${voll ? alles ? `Alle ${plan.reduce((x, y) => x + y.reihen.length, 0)} Runden und Reihen sind gestrickt.` : `Alle ${n} ${t.art}n sind gestrickt.${VARIABEL[t.typ] ? " Noch nicht lang genug? Dann füge Reihen hinzu." : ""}` : r.text}</p></div>${satzleiste(t, f)}${bund ? `<div class="nebeneinander"><div>` : ""}${raster(bild, f, bund && breite > 700 ? 490 : platz, enger, breitesBild)}${bund ? `</div><section class="anleitung"><h3>Anleitung: ${bund.name}</h3>${bundText(bund, f)}</section></div>` : ""}${legende(t)}`;
   // Passt nicht alles auf den Bildschirm, werden die Reihen etwas flacher, damit die Legende sichtbar bleibt.
   seite(0);
-  const zuViel = inhalt.scrollHeight - inhalt.clientHeight;
-  if (zuViel > 0) seite(Math.ceil(zuViel / t.reihen.filter(x => x.seite === r.seite).length));
+  // Auf dem iPhone muss nur das Raster passen, die Legende steht darunter.
+  const zuViel = schmal ? $(".inhalt .raster").getBoundingClientRect().bottom + inhalt.scrollTop - inhalt.getBoundingClientRect().bottom : inhalt.scrollHeight - inhalt.clientHeight;
+  if (zuViel > 0) seite(Math.ceil(zuViel / bild.length));
   // Erst nach dem Einpassen anhängen, damit das Bild die Reihen nicht flacher macht
   if (schmal) inhalt.insertAdjacentHTML("beforeend", `<section class="strumpfbild"><h3>Fortschritt Socke ${p.socke + 1}</h3><p>${plan.reduce((x, y) => x + Math.min(stand(y), y.reihen.length), 0)} von ${plan.reduce((x, y) => x + y.reihen.length, 0)} Reihen</p>${strumpf(plan, s, t.id)}</section>`);
   $("#plus").textContent = alles ? (p.socke === 0 ? "Weiter mit Socke 2" : "Zur Übersicht") : voll ? `Weiter: ${naechster.name}` : `${t.art} fertig`;
   $("#notizen").innerHTML = `Notizen${hatNotiz(t.id) || hatNotiz("allgemein") ? stift : ""}`;
+  $("#menue").innerHTML = `•••${hatNotiz(t.id) || hatNotiz("allgemein") ? stift : ""}`;
+  $("#mbund").hidden = t.typ !== "bund"; $("#mreihen").hidden = !VARIABEL[t.typ];
   $("#mehr").hidden = !(voll && VARIABEL[t.typ]);
   $("#minus").disabled = f === 0 && plan.indexOf(t) === 0;
   if (nachOben) inhalt.scrollTop = 0;
   const a = $("#aktuell");
-  if (a) { const ra = a.getBoundingClientRect(), ri = inhalt.getBoundingClientRect();
-    if (ra.bottom > ri.bottom - 8) inhalt.scrollTop += ra.bottom - ri.bottom + 40; else if (ra.top < ri.top + 8) inhalt.scrollTop -= ri.top - ra.top + 40; }
+  if (a) { const ra = a.getBoundingClientRect(), ri = inhalt.getBoundingClientRect(), oben = schmal ? $(".fest").getBoundingClientRect().bottom : ri.top;
+    if (ra.bottom > ri.bottom - 8) inhalt.scrollTop += ra.bottom - ri.bottom + 40; else if (ra.top < oben + 8) inhalt.scrollTop -= oben - ra.top + 40; }
+  const schieb = $(".schieb");
+  if (schieb) {                           // seitlich dorthin schieben, wo die Reihe beginnt: Hinreihe rechts, Rückreihe links
+    const sicht = schieb.clientWidth - 44, ra = a && a.getBoundingClientRect(), l = schieb.getBoundingClientRect().left;
+    if (!a) schieb.scrollLeft = 1e4;
+    else schieb.scrollLeft += ra.width + 16 <= sicht ? ra.left + ra.width / 2 - l - sicht / 2 : (r.unter || "").startsWith("Rück") ? ra.left - l - 8 : ra.right - l - sicht + 8;
+  }
 }
 function weiter() {
   const t = teilJetzt(), f = stand(t);
