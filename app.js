@@ -316,8 +316,9 @@ function zeigeStrumpf(muster, strumpf) {
   $("#original").onclick = fensterOriginal; $("#notizen").onclick = fensterNotizen; $("#anpassen").onclick = fensterAnpassen;
   document.querySelectorAll("#socken button").forEach(b => b.onclick = () => { p.socke = +b.dataset.s; sichern(); male(true); });
   $("#mehr").onclick = () => fensterReihen(teilJetzt()); $("#plus").onclick = weiter; $("#minus").onclick = zurueck;
-  $(".links").onclick = e => { const el = e.target.closest("[data-teil]"); if (el) { socke().teil = el.dataset.teil; sichern(); male(true); } };
-  $(".inhalt").onclick = e => { const l = e.target.closest("[data-zeichen]"); if (l) return fensterBeschreibung(l.dataset.zeichen); if (e.target.closest("#bundwahl")) return fensterBund(); if (e.target.closest("#reihen")) return fensterReihen(teilJetzt()); const g = e.target.closest(".reihe"); if (g) springe(+g.dataset.nr); };
+  const zumTeil = e => { const el = e.target.closest("[data-teil]"); if (el) { socke().teil = el.dataset.teil; sichern(); male(true); } return el; };
+  $(".links").onclick = zumTeil;
+  $(".inhalt").onclick = e => { if (zumTeil(e)) return; const l = e.target.closest("[data-zeichen]"); if (l) return fensterBeschreibung(l.dataset.zeichen); if (e.target.closest("#bundwahl")) return fensterBund(); if (e.target.closest("#reihen")) return fensterReihen(teilJetzt()); const g = e.target.closest(".reihe"); if (g) springe(+g.dataset.nr); };
   male(true);
 }
 const socke = () => p.socken[p.socke];
@@ -344,7 +345,8 @@ function male(nachOben) {
   const s = socke(), t = teilJetzt(), f = stand(t), n = t.reihen.length, voll = f >= n, r = t.reihen[Math.min(f, n - 1)];
   document.querySelectorAll("#socken button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.s === p.socke));
   const links = $(".links"), lx = links.scrollLeft, ly = links.scrollTop;
-  links.innerHTML = strumpf(plan, s, t.id) + `<div class="spalten"><span>Teil</span><span>Reihen</span></div>` + plan.map(x => {
+  const schmal = matchMedia("(max-width:700px)").matches;       // iPhone: Strumpfbild steht unter dem Raster statt links
+  links.innerHTML = (schmal ? "" : strumpf(plan, s, t.id)) + `<div class="spalten"><span>Teil</span><span>Reihen</span></div>` + plan.map(x => {
     const g = stand(x), k = x.reihen.length;
     return `<button class="teil ${g >= k ? "fertig" : ""}" data-teil="${x.id}" aria-current="${x === t}"><b>${x.name}${hatNotiz(x.id) ? stift : ""}</b><span>${g >= k ? "fertig" : g ? `${g} von ${k}` : k}</span></button>`; }).join("");
   links.scrollLeft = lx; links.scrollTop = ly;
@@ -358,6 +360,8 @@ function male(nachOben) {
   seite(0);
   const zuViel = inhalt.scrollHeight - inhalt.clientHeight;
   if (zuViel > 0) seite(Math.ceil(zuViel / t.reihen.filter(x => x.seite === r.seite).length));
+  // Erst nach dem Einpassen anhängen, damit das Bild die Reihen nicht flacher macht
+  if (schmal) inhalt.insertAdjacentHTML("beforeend", `<section class="strumpfbild"><h3>Fortschritt Socke ${p.socke + 1}</h3><p>${plan.reduce((x, y) => x + Math.min(stand(y), y.reihen.length), 0)} von ${plan.reduce((x, y) => x + y.reihen.length, 0)} Reihen</p>${strumpf(plan, s, t.id)}</section>`);
   $("#plus").textContent = alles ? (p.socke === 0 ? "Weiter mit Socke 2" : "Zur Übersicht") : voll ? `Weiter: ${naechster.name}` : `${t.art} fertig`;
   $("#notizen").innerHTML = `Notizen${hatNotiz(t.id) || hatNotiz("allgemein") ? stift : ""}`;
   $("#mehr").hidden = !(voll && VARIABEL[t.typ]);

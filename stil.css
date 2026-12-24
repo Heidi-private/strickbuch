@@ -138,3 +138,6 @@ input:focus-visible { outline:3px solid #E08A00; outline-offset:1px; }
 .anleitung { flex:1 1 250px; min-width:0; background:#fff; border-radius:14px; padding:14px 16px; margin-top:8px; } .anleitung h3 { font-size:17px; margin-bottom:8px; }
 .worte { padding-left:1.5em; margin:0; font-size:16px; line-height:1.4; } .worte li { padding:4px 8px; border-radius:8px; } .worte li::marker { font-weight:700; color:var(--petrol); }
 .worte .voll { background:#FFF3B8; } .worte .jetzt { box-shadow:0 0 0 2px var(--tinte); font-weight:600; }
+/* Strumpfbild unter dem Raster (iPhone) */
+.strumpfbild { background:#fff; border-radius:14px; padding:14px 16px; margin:16px 0 10px; } .strumpfbild h3 { font-size:18px; } .strumpfbild p { color:var(--leise); font-size:16px; margin-top:2px; }
+.strumpfbild svg { display:block; width:100%; max-width:235px; height:auto; margin:8px auto 0; } .strumpfbild svg g { cursor:pointer; }
