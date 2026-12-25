@@ -70,6 +70,7 @@ function neuerStrumpf(m, angaben) {
   daten.struempfe.push(s);
   return s;
 }
+const sockeName = (i, muster = m) => muster.socken ? muster.socken[i] : `Socke ${i + 1}`;
 const nameVon = s => `Gr. ${s.groesse}${s.name ? `, ${s.name}` : ""}`;
 
 // ---------- Eigene Beschreibungen zu den Zeichen (gelten für alle Muster) ----------
@@ -148,7 +149,7 @@ function zeigeListe(muster) {
       const t = plan.find(t => gestrickt(t) && gestrickt(t) < t.reihen.length) || [...plan].reverse().find(gestrickt);
       const text = n >= alle ? "fertig" : !n ? "noch nicht begonnen"
         : `<b>${t.name} ${gestrickt(t) >= t.reihen.length ? "fertig" : `${gestrickt(t)} von ${t.reihen.length} Reihen`}</b>, ganze Socke ${n} von ${alle}`;
-      return `<button class="oeffnen sockenzeile" data-s="${i}"><span class="balken"><i style="width:${n / alle * 100}%"></i></span><small>Socke ${i + 1}: ${text}</small></button>`; }).join(""); };
+      return `<button class="oeffnen sockenzeile" data-s="${i}"><span class="balken"><i style="width:${n / alle * 100}%"></i></span><small>${sockeName(i, muster)}: ${text}</small></button>`; }).join(""); };
   $("#app").innerHTML = `<main class="uebersicht"><button class="zurueck" id="heim">‹ Übersicht</button>
     <div class="auswahl"><img src="${muster.foto}" alt=""><div><h1>${esc(muster.name)}</h1><p class="wozu">${liste.length ? "Welchen Strumpf möchtest du stricken?" : "Lege zuerst einen Strumpf mit seiner Schuhgröße an."}</p>
     ${liste.map(s => `<div class="strumpf" data-id="${s.id}"><div class="daten"><button class="oeffnen"><b>${esc(nameVon(s))}</b><small>${s.maschen} Maschen, angelegt am ${new Date(s.angelegt).toLocaleDateString("de-DE")}</small></button>${stand(s)}</div>
@@ -169,12 +170,12 @@ const angabenFelder = (groesse, name) => `<label class="zeile"><span>Schuhgröß
   <label class="zeile"><span>Für wen oder welche Wolle?<small>Freiwillig, hilft bei gleicher Größe</small></span><input class="feld" id="name" autocomplete="off" value="${esc(name)}"></label>`;
 function fensterNeu(muster) {
   const GR = muster.groessen || window.GROESSEN;     // geladene Muster bringen ihre Größentabelle mit
-  const gr = maschenGrenzen(muster), je = muster.maschen / muster.strickschrift.breite, w = {};
+  const gr = maschenGrenzen(muster), je = muster.maschen / muster.strickschrift.breite, w = {}, namen = muster.strickschrift.groessen;
   oeffne("Neuer Strumpf", `<form>${angabenFelder(muster.groesse, "")}<p class="hinweis" id="herkunft" role="status"></p><div id="werte"></div><button class="weiter anlegen">Strumpf anlegen</button></form>`);
   const grenze = { maschen: [gr.min, gr.max, gr.schritt], fersenwand: [VARIABEL.fersenwand.min, 60, 2], fuss: [1, HOECHSTENS, 1] };
   const zeige = () => {
     const mehr = w.maschen / je - muster.strickschrift.breite, anz = Math.abs(mehr);
-    const breit = !mehr ? `${je} Mustersätze je Runde, wie in der Anleitung` : `Je Mustersatz ${anz} linke ${anz === 1 ? "Masche" : "Maschen"} ${mehr > 0 ? "mehr" : "weniger"} als in der Anleitung${mehr > 1 ? `, ${muster.strickschrift.auffuellen.ort}` : ""}`;
+    const breit = namen ? `Größe ${namen[w.maschen]} in der Anleitung` : !mehr ? `${je} Mustersätze je Runde, wie in der Anleitung` : `Je Mustersatz ${anz} linke ${anz === 1 ? "Masche" : "Maschen"} ${mehr > 0 ? "mehr" : "weniger"} als in der Anleitung${mehr > 1 ? `, ${muster.strickschrift.auffuellen.ort}` : ""}`;
     const z = (k, name, hinweis) => `<div class="zeile"><div>${name}<small>${hinweis}</small></div><div class="stufe"><button type="button" class="knopf" data-k="${k}" data-d="-1" ${w[k] <= grenze[k][0] ? "disabled" : ""} aria-label="${name} weniger">−</button><output>${w[k]}</output><button type="button" class="knopf" data-k="${k}" data-d="1" ${w[k] >= grenze[k][1] ? "disabled" : ""} aria-label="${name} mehr">+</button></div></div>`;
     $("#werte").innerHTML = z("maschen", "Maschen", breit) + z("fersenwand", "Reihen Fersenwand", "Später noch änderbar") + z("fuss", "Runden Fuß", "Ohne Spickel, später noch änderbar");
     $("#werte").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { w[b.dataset.k] += +b.dataset.d * grenze[b.dataset.k][2]; zeige(); });
@@ -204,6 +205,8 @@ function fensterUmbenennen(muster, s) {
 // ---------- Zeichnungen ----------
 function zeichen(z, x, y, w, h) {         // Zeichen in ein Kästchen malen
   const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) * .36, L = `fill="none" stroke-width="2.5"`;
+  const Z = ZEICHEN[z];
+  if (Z?.strich) return [-4, 4].map(d => `<path d="M${cx + d - Z.neigung * 3.4} ${cy + r * .95}L${cx + d + Z.neigung * 3.4} ${cy - r * .95}" stroke="${Z.strich}" ${L}/>`).join("");
   switch (z) {
     case "li":     return `<path d="M${cx - r * 1.15} ${cy}h${r * 2.3}" stroke="#1F2D33" ${L}/>`;
     case "reV":    return `<path d="M${cx - r} ${cy - r}L${cx} ${cy + r}L${cx + r} ${cy - r}" stroke="#1F2D33" ${L}/>`;
@@ -249,6 +252,32 @@ function raster(reihen, fertig, breite, enger, getrennt) {
     <svg class="raster nummern" width="44" height="${H + 28}" viewBox="0 -5 44 ${H + 28}">${nummern.join("")}</svg></div><p class="wischen">‹ zum Verschieben wischen ›</p>`;
   return `<svg class="raster" width="${W + 70}" height="${H + 28}" viewBox="-6 -5 ${W + 70} ${H + 28}">${o.join("")}${rahmen}</svg>`;
 }
+// Raster für Muster über mehrere Nadeln: Farben für die Zöpfe, Hilfslinien nach 5, 10 und 15 Maschen, dicke Linie zwischen den Nadeln
+function nadelRaster(reihen, fertig, breite, enger, welche) {
+  const je = Math.max(...reihen.map(r => breiteVon(r.nadeln[welche[0]]))), sp = je * welche.length, abn = reihen.some(r => r.abnahme);
+  const cw = Math.min(30, (breite - (abn ? 74 : 40)) / sp), ch = Math.max(welche.length > 1 ? 16 : 19, (reihen.length > 14 ? 26 : 30) - enger), W = cw * sp, H = ch * reihen.length, grund = [], oben = [];
+  let rahmen = "";
+  reihen.forEach((r, i) => {
+    const y = H - (i + 1) * ch, akt = r.nr === fertig + 1, zellen = zellenAus(welche.flatMap(k => r.nadeln[k])), w0 = zellen[zellen.length - 1].b * cw, x0 = W - w0;
+    zellen.forEach(c => { const x = W - c.b * cw, w = (c.b - c.a + 1) * cw;
+      grund.push(`<rect x="${x}" y="${y}" width="${w}" height="${ch}" fill="${ZEICHEN[c.z].grund || "#fff"}" stroke="#C3CED0"/>`); oben.push(zeichen(c.z, x, y, w, ch)); });
+    if (r.nr <= fertig) oben.push(`<rect x="${x0 - 3}" y="${y + 2}" width="${w0 + 6}" height="${ch - 4}" rx="4" fill="#FFE23D" opacity=".5" style="mix-blend-mode:multiply"/>`);
+    if (akt) rahmen = `<rect class="aktuell" x="${x0 - 3}" y="${y - 1}" width="${w0 + 6}" height="${ch + 2}" rx="4" fill="none" stroke="#1F2D33" stroke-width="3.5" pointer-events="none"/>`;
+    oben.push(`<text x="${W + 10}" y="${y + ch / 2 + 5.5}" font-size="16" font-weight="${akt ? 700 : 500}" fill="#1F2D33">${r.nrAnzeige || r.nr}${r.abnahme ? `<tspan fill="#B3471D" font-size="14"> Abn</tspan>` : ""}</text><rect class="reihe" data-nr="${r.nr}" x="-3" y="${y}" width="${W + 40}" height="${ch}" fill="transparent"/>`);
+  });
+  welche.forEach((_, n) => {
+    for (let k = 5; k < je; k += 5) { const x = W - (n * je + k) * cw; grund.push(`<path d="M${x} 0V${H + 4}" stroke="#7C9196" stroke-width="2"/><text x="${x + cw / 2}" y="${H + 16}" font-size="13" text-anchor="middle" fill="#50636A">${k}</text>`); }
+    grund.push(`<text x="${W - (n * je + .5) * cw}" y="${H + 16}" font-size="13" text-anchor="middle" fill="#50636A">1</text>`);
+    if (n) oben.push(`<path d="M${W - n * je * cw} -4V${H + 17}" stroke="#1F6F78" stroke-width="4"/>`);
+  });
+  return `<svg class="raster" width="${W + (abn ? 70 : 38)}" height="${H + 24}" viewBox="-4 -5 ${W + (abn ? 70 : 38)} ${H + 24}">${grund.join("")}${oben.join("")}${rahmen}</svg>`;
+}
+const zopfBild = z => `<svg class="imtext" width="${ZEICHEN[z].breite * 19}" height="20"><rect x=".5" y=".5" width="${ZEICHEN[z].breite * 19 - 1}" height="19" fill="${ZEICHEN[z].grund}" stroke="#C3CED0"/>${zeichen(z, 0, 0, ZEICHEN[z].breite * 19, 20)}</svg>`;
+function nadelText(folge) {               // "5 re, [Zopf], 3 li"
+  const t = [];
+  for (let i = 0; i < folge.length;) { let n = 1; while (!ZEICHEN[folge[i]].breite && folge[i + n] === folge[i]) n++; t.push(ZEICHEN[folge[i]].breite ? zopfBild(folge[i]) : `${n} ${ZEICHEN[folge[i]].kurz}`); i += n; }
+  return t.map((x, i) => `<span class="stueck">${x}${i < t.length - 1 ? "," : ""}</span>`).join(" ");
+}
 // Schaft: Leiste mit allen Mustersätzen und den einzelnen Reihen danach
 function satzleiste(t, f) {
   if (t.reihen[0].abschnitt) {              // Bundmuster aus mehreren Schritten
@@ -275,8 +304,8 @@ const ERKLAERUNG = { ...Object.fromEntries(Object.entries(ZEICHEN).map(([z, x]) 
   aus: "wird in dieser Reihe nicht gestrickt", abnSpickel: "je Seite 1 M abnehmen", abnSpitze: "auf jeder Nadel 1 M abnehmen" };
 function legendenBild(z, h = 24) {
   if (z.startsWith("abn")) return `<span class="k abn">Abn</span>`;
-  const w = (ZEICHEN[z]?.breite ? 68 : 34) * h / 24;
-  return `<svg width="${w}" height="${h}"><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" fill="${z === "aus" ? "#DDE6E7" : "#fff"}" stroke="#C3CED0"/>${zeichen(z, 0, 0, w, h)}</svg>`;
+  const w = (ZEICHEN[z]?.strich ? 22 * ZEICHEN[z].breite : ZEICHEN[z]?.breite ? 68 : 34) * h / 24;
+  return `<svg width="${w}" height="${h}"><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" fill="${z === "aus" ? "#DDE6E7" : ZEICHEN[z]?.grund || "#fff"}" stroke="#C3CED0"/>${zeichen(z, 0, 0, w, h)}</svg>`;
 }
 function legende(teil) {
   const benutzt = new Set(teil.reihen.flatMap(r => r.zellen.map(c => c.aus ? "aus" : c.z)));
@@ -289,6 +318,8 @@ function legende(teil) {
 const UMRISS = {
   bund:       ["M40 10h90v36H40z", 40, 10, 90, 36, false, 85, 28],
   schaft:     ["M40 49h90v133H40z", 40, 49, 90, 133, false, 85, 115],
+  uebergang:  ["M40 49h90v24H40z", 40, 49, 90, 24, false, 85, 61],
+  schaftKurz: ["M40 76h90v106H40z", 40, 76, 90, 106, false, 85, 129],         // Schaft unter einem Übergang
   fersenwand: ["M40 185h45v62H40z", 40, 185, 45, 62, false, 62, 216],
   kaeppchen:  ["M40 250h45v42H76Q42 289 40 250z", 40, 250, 45, 42, false, 67, 269],
   spickel:    ["M88 185h40v107H88z", 88, 185, 40, 107, true, 108, 250],
@@ -299,8 +330,9 @@ const STIFT = "M-5 5l1.2-4.2L3.2-6.2 6.2-3.2-.8 3.8z";
 const stift = `<svg class="stift" viewBox="-7 -7 14 14" role="img" aria-label="mit Notiz"><path d="${STIFT}"/></svg>`;
 const hatNotiz = id => !!(p.notizen[id] || "").trim();
 function strumpf(plan, s, aktiv) {
+  const mitUebergang = plan.some(t => t.typ === "uebergang");
   return `<svg viewBox="20 0 230 300" aria-hidden="true">${plan.map(t => {
-    const [d, x, y, w, h, quer, nx, ny] = UMRISS[t.typ], a = Math.min(1, (s.fertig[t.id] || 0) / t.reihen.length);
+    const [d, x, y, w, h, quer, nx, ny] = UMRISS[t.typ === "schaft" && mitUebergang ? "schaftKurz" : t.typ], a = Math.min(1, (s.fertig[t.id] || 0) / t.reihen.length);
     return `<g data-teil="${t.id}"><clipPath id="c-${t.id}"><path d="${d}"/></clipPath><path d="${d}" fill="#DDE6E7"/>
       <rect clip-path="url(#c-${t.id})" x="${x}" y="${y}" width="${quer ? w * a : w}" height="${quer ? h : h * a}" fill="#FFE77A"/>
       <path d="${d}" fill="none" stroke="${t.id === aktiv ? "#1F6F78" : "#8FA1A5"}" stroke-width="${t.id === aktiv ? 5 : 1.5}"/>${hatNotiz(t.id) ? `<g transform="translate(${nx} ${ny})"><circle r="12" fill="#fff" stroke="#B3471D" stroke-width="1.5"/><path d="${STIFT}" fill="#B3471D" transform="scale(1.15)"/></g>` : ""}</g>`; }).join("")}</svg>`;
@@ -309,11 +341,11 @@ function strumpf(plan, s, aktiv) {
 // ---------- Strickansicht ----------
 let m, p, plan;
 function zeigeStrumpf(muster, strumpf) {
-  p = strumpf; m = fuerStrumpf(muster, p); plan = strickplan(m, p.optionen);
+  p = strumpf; m = fuerStrumpf(muster, p); plan = strickplan(m, p.optionen, p.socke);
   document.title = `${m.name}, ${nameVon(p)}`;
   $("#app").innerHTML = `<div class="stricken">
     <header class="kopf"><button class="zurueck" id="heim" aria-label="Zurück zur Auswahl">‹<span class="weit"> Auswahl</span></button><h1>${esc(m.name)} <span class="gr">${esc(nameVon(p))}</span></h1>
-      <div class="wahl" id="socken"><button data-s="0" aria-label="Socke 1"><span class="wort">Socke </span>1</button><button data-s="1" aria-label="Socke 2"><span class="wort">Socke </span>2</button></div>
+      <div class="wahl" id="socken">${[0, 1].map(i => `<button data-s="${i}" aria-label="${sockeName(i)}">${m.socken ? sockeName(i).replace(" ", `<span class="weit"> `) + "</span>" : `<span class="wort">Socke </span>${i + 1}`}</button>`).join("")}</div>
       <button id="menue" aria-haspopup="true" aria-expanded="false" aria-label="Menü"></button>
       <div class="werkzeug"><button class="knopf" id="original">Original</button><button class="knopf" id="notizen">Notizen</button><button class="knopf nurschmal" id="mbund">Muster wählen</button><button class="knopf nurschmal" id="mreihen">Reihen ändern</button><button class="knopf" id="anpassen">Anpassen</button></div></header><div class="schatten"></div>
     <nav class="links" aria-label="Strumpfteile"></nav>
@@ -327,9 +359,9 @@ function zeigeStrumpf(muster, strumpf) {
   $("#mbund").onclick = fensterBund; $("#mreihen").onclick = () => fensterReihen(teilJetzt());
   document.querySelectorAll("#socken button").forEach(b => b.onclick = () => { p.socke = +b.dataset.s; sichern(); male(true); });
   $("#mehr").onclick = () => fensterReihen(teilJetzt()); $("#plus").onclick = weiter; $("#minus").onclick = zurueck;
-  const zumTeil = e => { const el = e.target.closest("[data-teil]"); if (el) { socke().teil = el.dataset.teil; sichern(); male(true); } return el; };
+  const zumTeil = e => { const el = e.target.closest("[data-teil]"); if (el) { if (socke().teil !== el.dataset.teil) delete socke().nadel; socke().teil = el.dataset.teil; sichern(); male(true); } return el; };
   $(".links").onclick = zumTeil;
-  $(".inhalt").onclick = e => { if (zumTeil(e)) return; const l = e.target.closest("[data-zeichen]"); if (l) return fensterBeschreibung(l.dataset.zeichen); if (e.target.closest("#bundwahl")) return fensterBund(); if (e.target.closest("#reihen")) return fensterReihen(teilJetzt()); const g = e.target.closest(".reihe"); if (g) springe(+g.dataset.nr); };
+  $(".inhalt").onclick = e => { if (zumTeil(e)) return; const k = e.target.closest("[data-nadel]"); if (k) { if (nadelJetzt()) aufNadel(+k.dataset.nadel); return; } const l = e.target.closest("[data-zeichen]"); if (l) return fensterBeschreibung(l.dataset.zeichen); if (e.target.closest("#bundwahl")) return fensterBund(); if (e.target.closest("#reihen")) return fensterReihen(teilJetzt()); const g = e.target.closest(".reihe"); if (g) springe(+g.dataset.nr); };
   male(true);
 }
 const socke = () => p.socken[p.socke];
@@ -345,18 +377,24 @@ function setze(t, n) {
   const s = socke(), pr = p, alt = JSON.stringify(s), vorher = stand(t), i = plan.indexOf(t), mit = [];
   if (n < vorher) plan.slice(i + 1).forEach(x => { if (s.fertig[x.id]) { s.fertig[x.id] = 0; mit.push(x.name); } });
   else plan.slice(0, i).forEach(x => { if (stand(x) < x.reihen.length) { s.fertig[x.id] = x.reihen.length; mit.push(x.name); } });
-  s.fertig[t.id] = n; s.teil = t.id; s.geaendert = Date.now();
+  s.fertig[t.id] = n; s.teil = t.id; delete s.nadel; s.geaendert = Date.now();
   sichern();
   const rueck = () => { if (p !== pr) return; delete s.zuletzt; Object.assign(s, JSON.parse(alt), { geaendert: Date.now() }); p.socke = p.socken.indexOf(s); sichern(); male(); };
   const liste = mit.length > 1 ? `${mit.slice(0, -1).join(", ")} und ${mit[mit.length - 1]}` : mit[0];
   return { rueck, text: mit.length ? `${liste} ${mit.length > 1 ? "sind" : "ist"} jetzt ${n < vorher ? "wieder auf 0" : "als fertig markiert"}.` : "" };
 }
 
+// Auf dem iPhone geht es bei Mustern über vier Nadeln Nadel für Nadel weiter. s.nadel = aktuelle Nadel (1 bis 4)
+const istSchmal = () => matchMedia("(max-width:700px)").matches;
+const nadelJetzt = () => { const t = teilJetzt(), r = t.reihen[stand(t)]; return istSchmal() && r && r.nadeln ? socke().nadel || 1 : 0; };
+function aufNadel(n) { const s = socke(); s.nadel = n; s.geaendert = Date.now(); sichern(); male(); }
+
 function male(nachOben) {
+  if (plan.socke !== p.socke) plan = strickplan(m, p.optionen, p.socke);      // rechte und linke Socke können verschieden sein
   const s = socke(), t = teilJetzt(), f = stand(t), n = t.reihen.length, voll = f >= n, r = t.reihen[Math.min(f, n - 1)];
   document.querySelectorAll("#socken button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.s === p.socke));
   const links = $(".links"), lx = links.scrollLeft, ly = links.scrollTop;
-  const schmal = matchMedia("(max-width:700px)").matches;       // iPhone: Strumpfbild steht unter dem Raster statt links
+  const schmal = istSchmal();       // iPhone: Strumpfbild steht unter dem Raster statt links
   links.innerHTML = (schmal ? "" : strumpf(plan, s, t.id)) + `<div class="spalten"><span>Teil</span><span>Reihen</span></div>` + plan.map(x => {
     const g = stand(x), k = x.reihen.length;
     return `<button class="teil ${g >= k ? "fertig" : ""}" data-teil="${x.id}" aria-current="${x === t}"><b>${x.name}${hatNotiz(x.id) ? stift : ""}</b><span>${g >= k ? "fertig" : g ? `${g} von ${k}` : k}</span></button>`; }).join("");
@@ -365,29 +403,33 @@ function male(nachOben) {
     if (k.left < l.left + 10 || k.right > l.right - 10) links.scrollLeft += k.left + k.width / 2 - l.left - l.width / 2; }
   const inhalt = $(".inhalt"), cs = getComputedStyle(inhalt), breite = inhalt.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const naechster = offen(), alles = voll && !naechster;
-  const kopf = alles ? `Socke ${p.socke + 1} ist fertig` : voll ? `<b class="teilname">${t.name}</b> ist fertig` : `<b class="teilname">${t.name}</b> ${r.art} ${r.nrAnzeige || r.nr} von ${r.vonAnzeige || n}`;
+  const kopf = alles ? `${sockeName(p.socke)} ist fertig` : voll ? `<b class="teilname">${t.name}</b> ist fertig` : `<b class="teilname">${t.name}</b> ${r.art} ${r.nrAnzeige || r.nr} von ${r.vonAnzeige || n}`;
   const gewaehlt = t.typ === "bund" && BUNDMUSTER[p.optionen.bundmuster], bund = gewaehlt && gewaehlt.abschnitte ? gewaehlt : null;   // Muster mit eigenem Anleitungstext
-  const bild = t.reihen.filter(x => x.seite === r.seite), spalten = bild[0].spalten, breitesBild = schmal && spalten > 20;
+  const bild = t.reihen.filter(x => x.seite === r.seite), spalten = bild[0].spalten, breitesBild = schmal && spalten > 20 && !r.nadeln, nadel = nadelJetzt();
   // iPhone: breite Raster behalten große Kästchen und werden geschoben, schmale nutzen den Platz bis zum Rand
   const platz = !schmal ? breite : breitesBild ? spalten * 21 + 74 : bild.some(x => x.abnahme) ? breite : breite + 26;
-  const seite = enger => inhalt.innerHTML = `<div class="fest"><div class="titel"><h2>${kopf}</h2><p>${voll ? "" : r.unter || ""}</p><span class="knoepfe">${t.typ === "bund" ? `<button class="knopf klein" id="bundwahl">Muster wählen</button>` : ""}${VARIABEL[t.typ] ? `<button class="knopf klein" id="reihen">Reihen ändern</button>` : ""}</span></div>
-    <p class="anweisung">${voll ? alles ? `Alle ${plan.reduce((x, y) => x + y.reihen.length, 0)} Runden und Reihen sind gestrickt.` : `Alle ${n} ${t.art}n sind gestrickt.${VARIABEL[t.typ] ? " Noch nicht lang genug? Dann füge Reihen hinzu." : ""}` : r.text}</p></div>${satzleiste(t, f)}${bund ? `<div class="nebeneinander"><div>` : ""}${raster(bild, f, bund && breite > 700 ? 490 : platz, enger, breitesBild)}${bund ? `</div><section class="anleitung"><h3>Anleitung: ${bund.name}</h3>${bundText(bund, f)}</section></div>` : ""}${legende(t)}`;
+  // Muster über vier Nadeln: iPad und Mac zeigen Vorder- und Rückseite untereinander, das iPhone eine Nadel
+  const nadelBild = enger => schmal
+    ? `<div class="nadeln" role="group" aria-label="Nadel">${[1, 2, 3, 4].map(k => `<button data-nadel="${k}" aria-pressed="${k === (nadel || 1)}" class="${nadel > k ? "voll" : ""}">Nadel ${k}</button>`).join("")}</div>${nadelRaster(bild, f, breite + 6, enger, [(nadel || 1) - 1])}`
+    : r.seiten.map(x => `<section class="seitenteil"><p><b class="seitenname">${x.name}</b>${voll ? "" : `<br>${x.nadeln.map(k => `<span class="nadeltext"><b>Nadel ${k + 1}:</b> ${nadelText(r.nadeln[k])}</span>`).join(" ")}`}</p>${nadelRaster(bild, f, breite, enger, x.nadeln)}</section>`).join("");
+  const seite = enger => inhalt.innerHTML = `<div class="fest ${r.nadeln ? "mitnadeln" : ""}"><div class="titel"><h2>${kopf}</h2><p>${voll ? "" : r.unter || ""}</p><span class="knoepfe">${t.typ === "bund" ? `<button class="knopf klein" id="bundwahl">Muster wählen</button>` : ""}${VARIABEL[t.typ] ? `<button class="knopf klein" id="reihen">Reihen ändern</button>` : ""}</span></div>
+    <p class="anweisung">${voll ? alles ? `Alle ${plan.reduce((x, y) => x + y.reihen.length, 0)} Runden und Reihen sind gestrickt.` : `Alle ${n} ${t.art}n sind gestrickt.${VARIABEL[t.typ] ? " Noch nicht lang genug? Dann füge Reihen hinzu." : ""}` : nadel ? `${r.vorspann || ""}<b>Nadel ${nadel}:</b> ${nadelText(r.nadeln[nadel - 1])}` : r.text}</p></div>${satzleiste(t, f)}${r.nadeln ? nadelBild(enger) : ""}${bund ? `<div class="nebeneinander"><div>` : ""}${r.nadeln ? "" : raster(bild, f, bund && breite > 700 ? 490 : platz, enger, breitesBild)}${bund ? `</div><section class="anleitung"><h3>Anleitung: ${bund.name}</h3>${bundText(bund, f)}</section></div>` : ""}${legende(t)}`;
   // Passt nicht alles auf den Bildschirm, werden die Reihen etwas flacher, damit die Legende sichtbar bleibt.
   seite(0);
   // Auf dem iPhone muss nur das Raster passen, die Legende steht darunter.
   const zuViel = schmal ? $(".inhalt .raster").getBoundingClientRect().bottom + inhalt.scrollTop - inhalt.getBoundingClientRect().bottom : inhalt.scrollHeight - inhalt.clientHeight;
-  if (zuViel > 0) seite(Math.ceil(zuViel / bild.length));
+  if (zuViel > 0) seite(Math.ceil(zuViel / bild.length / (r.nadeln && !schmal ? r.seiten.length : 1)));
   // Erst nach dem Einpassen anhängen, damit das Bild die Reihen nicht flacher macht
-  if (schmal) inhalt.insertAdjacentHTML("beforeend", `<section class="strumpfbild"><h3>Fortschritt Socke ${p.socke + 1}</h3><p>${plan.reduce((x, y) => x + Math.min(stand(y), y.reihen.length), 0)} von ${plan.reduce((x, y) => x + y.reihen.length, 0)} Reihen</p>${strumpf(plan, s, t.id)}</section>`);
-  $("#plus").textContent = alles ? (p.socke === 0 ? "Weiter mit Socke 2" : "Zur Übersicht") : voll ? `Weiter: ${naechster.name}` : `${t.art} fertig`;
+  if (schmal) inhalt.insertAdjacentHTML("beforeend", `<section class="strumpfbild"><h3>Fortschritt ${m.socken ? sockeName(p.socke).replace(/^./, c => c.toLowerCase()) : sockeName(p.socke)}</h3><p>${plan.reduce((x, y) => x + Math.min(stand(y), y.reihen.length), 0)} von ${plan.reduce((x, y) => x + y.reihen.length, 0)} Reihen</p>${strumpf(plan, s, t.id)}</section>`);
+  $("#plus").textContent = alles ? (p.socke === 0 ? m.socken ? `Weiter: ${sockeName(1)}` : "Weiter mit Socke 2" : "Zur Übersicht") : voll ? `Weiter: ${naechster.name}` : nadel && nadel < 4 ? `Weiter: Nadel ${nadel + 1}` : `${t.art} fertig`;
   $("#notizen").innerHTML = `Notizen${hatNotiz(t.id) || hatNotiz("allgemein") ? stift : ""}`;
   $("#menue").innerHTML = `•••${hatNotiz(t.id) || hatNotiz("allgemein") ? stift : ""}`;
   $("#mbund").hidden = t.typ !== "bund"; $("#mreihen").hidden = !VARIABEL[t.typ];
   $("#mehr").hidden = !(voll && VARIABEL[t.typ]);
-  $("#minus").disabled = f === 0 && plan.indexOf(t) === 0;
+  $("#minus").disabled = f === 0 && plan.indexOf(t) === 0 && nadel < 2;
   if (nachOben) inhalt.scrollTop = 0;
-  const a = $("#aktuell");
-  if (a) { const ra = a.getBoundingClientRect(), ri = inhalt.getBoundingClientRect(), oben = schmal ? $(".fest").getBoundingClientRect().bottom : ri.top;
+  const rahmen = inhalt.querySelectorAll(".aktuell, #aktuell"), a = rahmen[0], b = rahmen[rahmen.length - 1];   // zwei Raster: beide Reihen zeigen, wenn sie zusammen passen
+  if (a) { const ra1 = a.getBoundingClientRect(), rb = b.getBoundingClientRect(), ri = inhalt.getBoundingClientRect(), ra = rb.bottom - ra1.top < ri.height - 60 ? { top: ra1.top, bottom: rb.bottom } : ra1, oben = schmal ? $(".fest").getBoundingClientRect().bottom : ri.top;
     if (ra.bottom > ri.bottom - 8) inhalt.scrollTop += ra.bottom - ri.bottom + 40; else if (ra.top < oben + 8) inhalt.scrollTop -= oben - ra.top + 40; }
   const schieb = $(".schieb");
   if (schieb) {                           // seitlich dorthin schieben, wo die Reihe beginnt: Hinreihe rechts, Rückreihe links
@@ -397,7 +439,8 @@ function male(nachOben) {
   }
 }
 function weiter() {
-  const t = teilJetzt(), f = stand(t);
+  const t = teilJetzt(), f = stand(t), nadel = nadelJetzt();
+  if (nadel && nadel < 4) return aufNadel(nadel + 1);
   if (f >= t.reihen.length) {
     const n = offen();
     if (n) socke().teil = n.id;
@@ -409,9 +452,12 @@ function weiter() {
   if (x.text) melde(x.text, x.rueck);
 }
 function zurueck() {
+  if (nadelJetzt() > 1) return aufNadel(nadelJetzt() - 1);
   let t = teilJetzt();
   if (stand(t) === 0) { t = plan[plan.indexOf(t) - 1]; if (!t) return; if (stand(t) === 0) { socke().teil = t.id; sichern(); return male(true); } }
-  const x = setze(t, stand(t) - 1); male();
+  const x = setze(t, stand(t) - 1);
+  if (nadelJetzt()) { socke().nadel = 4; sichern(); }      // auf dem iPhone zur letzten Nadel der vorigen Runde
+  male();
   if (x.text) melde(x.text, x.rueck);
 }
 function springe(nr) {                    // auf eine Reihe tippen: dort weiterstricken
@@ -529,8 +575,8 @@ function stelleEin(neu) {
   Object.keys(p.optionen.reihen).forEach(k => { if (p.optionen.reihen[k] === undefined) delete p.optionen.reihen[k]; });   // undefined = wieder die Vorgabe
   const wand = m.teile.find(t => t.typ === "fersenwand").id;
   if (neu.reihen && wand in neu.reihen) delete p.optionen.aufnahme;      // neue Fersenwand: Aufnahme neu vorschlagen
-  const uebernimm = () => { plan = strickplan(m, p.optionen); p.optionenGeaendert = Date.now(); sichern(); male(); };
-  plan = strickplan(m, p.optionen);
+  const uebernimm = () => { plan = strickplan(m, p.optionen, p.socke); p.optionenGeaendert = Date.now(); sichern(); male(); };
+  plan = strickplan(m, p.optionen, p.socke);
   p.socken.forEach(s => plan.forEach(t => { if (s.fertig[t.id] > t.reihen.length) { s.fertig[t.id] = t.reihen.length; s.geaendert = Date.now(); } }));
   uebernimm();
   return () => { if (p !== pr) return; Object.assign(p, JSON.parse(alt)); uebernimm(); };
@@ -541,13 +587,13 @@ function bundVorschau(reihen) {
     return folge.map(z => { const w = (ZEICHEN[z].breite || 1) * b; x -= w; return `<rect x="${x + .5}" y="${y + .5}" width="${w}" height="${h}" fill="#fff" stroke="#C3CED0"/>${zeichen(z, x, y, w, h)}`; }).join(""); }).join("")}</svg>`;
 }
 function fensterBund() {
-  const bund = plan.find(t => t.typ === "bund"), eigene = m.teile.find(t => t.typ === "bund").folge.join();
+  const bund = plan.find(t => t.typ === "bund"), eigen = m.teile.find(t => t.typ === "bund"), eigene = (eigen.folge || eigen.vorn.slice(0, 12)).join();
   // Steht das Muster der Anleitung schon in der Liste, wird es dort gekennzeichnet
   const ausAnleitung = Object.keys(BUNDMUSTER).find(k => BUNDMUSTER[k].folge?.join() === eigene), jetzt = p.optionen.bundmuster || ausAnleitung || "";
   const folge = f => Array.from({ length: 12 }, (_, i) => f[i % f.length]), gestrickt = Math.max(...p.socken.map(s => s.fertig[bund.id] || 0));
-  const liste = [...(ausAnleitung ? [] : [["", { name: "Wie in der Anleitung", folge: eigene.split(",") }]]), ...Object.entries(BUNDMUSTER)];
-  oeffne("Bundmuster wählen", `<p class="stand">Gilt für beide Socken.${gestrickt ? ` Im Bund sind schon ${anzahlReihen(gestrickt)} gestrickt. Sie bleiben gezählt.` : ""}</p>
-    <div class="bundliste">${liste.map(([k, b]) => `<button data-bund="${k}" aria-pressed="${k === jetzt}">${bundVorschau(b.vorschau || [folge(b.folge), folge(b.folge), folge(b.folge)])}<span><b>${b.name}</b><small>${k === ausAnleitung ? "Wie in der Anleitung" : b.info || "Reihenzahl frei wählbar"}${b.abschnitte ? `, ${anzahlReihen(festeReihen(k))}` : ""}</small></span>${b.abschnitte ? bundText(b) : ""}</button>`).join("")}</div>`, true);
+  const liste = [...(ausAnleitung ? [] : [["", { name: eigen.muster || "Wie in der Anleitung", folge: eigene.split(","), info: `Wie in der Anleitung, ${anzahlReihen(eigen.anzahl)}`, passt: !!eigen.passt }]]), ...Object.entries(BUNDMUSTER)];
+  oeffne("Bundmuster wählen", `<p class="stand">Gilt für beide Socken.${gestrickt ? ` Im Bund sind schon ${anzahlReihen(gestrickt)} gestrickt. Sie bleiben gezählt.` : ""}</p>${eigen.passt ? `<p class="passt">${eigen.passt}</p>` : ""}
+    <div class="bundliste">${liste.map(([k, b]) => `<button data-bund="${k}" aria-pressed="${k === jetzt}">${bundVorschau(b.vorschau || [folge(b.folge), folge(b.folge), folge(b.folge)])}<span><b>${b.name}</b><small>${k === ausAnleitung ? "Wie in der Anleitung" : b.info || "Reihenzahl frei wählbar"}${b.abschnitte ? `, ${anzahlReihen(festeReihen(k))}` : ""}</small>${b.passt ? `<small class="passt">Passt am besten</small>` : ""}</span>${b.abschnitte ? bundText(b) : ""}</button>`).join("")}</div>`, true);
   fenster.scrollTop = 0;
   fenster.querySelectorAll("[data-bund]").forEach(b => b.onclick = () => {
     const k = b.dataset.bund;
@@ -557,7 +603,7 @@ function fensterBund() {
     const neu = { bundmuster: k === ausAnleitung || !k ? undefined : k };
     if (festeReihen(k) || festeReihen(jetzt)) neu.reihen = { [bund.id]: undefined };
     const zurueck = stelleEin(neu);
-    male(true); melde(`Bund: ${BUNDMUSTER[k]?.name || "wie in der Anleitung"}`, zurueck);
+    male(true); melde(`Bund: ${BUNDMUSTER[k]?.name || eigen.muster || "wie in der Anleitung"}`, zurueck);
   });
 }
 function fensterReihen(t) {
@@ -571,7 +617,7 @@ function fensterReihen(t) {
       <div class="stufe"><button class="knopf" id="wen" aria-label="weniger">−</button><input id="wieviel" type="number" inputmode="numeric" min="1" aria-labelledby="frage"><button class="knopf" id="meh" aria-label="mehr">+</button></div></div>
     <div class="paar"><button class="weiter" id="dazu"></button><button class="knopf warn" id="weg"></button></div>
     <p class="hinweis" id="folge"></p>
-    <p class="hinweis">Gilt für beide Socken.${andereFertig ? ` Socke ${andere + 1} hat diesen Teil schon mit ${anzahlReihen(n)} fertig.` : ""}${t.typ === "fersenwand" ? " Die Maschenaufnahme und der Spickel werden neu berechnet." : ""}</p>
+    <p class="hinweis">Gilt für beide Socken.${andereFertig ? ` ${sockeName(andere)} hat diesen Teil schon mit ${anzahlReihen(n)} fertig.` : ""}${t.typ === "fersenwand" ? " Die Maschenaufnahme und der Spickel werden neu berechnet." : ""}${m.teile.find(x => x.id === t.id).hinweis ? ` ${m.teile.find(x => x.id === t.id).hinweis}` : ""}</p>
     ${n !== anleitung ? `<button class="knopf" id="wieAnleitung">${m.eigen[t.id] ? "Zurück zur Vorgabe" : "Wie in der Anleitung"}</button>` : ""}`);
   const feld = $("#wieviel"), schritt = () => ganze ? 1 : v.schritt, rund = x => Math.max(schritt(), Math.ceil((x || 0) / schritt()) * schritt());
   const zeige = schreibe => {
@@ -593,24 +639,24 @@ function fensterReihen(t) {
   zeige(true);
 }
 function fensterAnpassen() {
-  const o = einstellungen(m, p.optionen), v = vorgaben(m, p.optionen), nr = p.socke + 1;
+  const o = einstellungen(m, p.optionen), v = vorgaben(m, p.optionen), nr = sockeName(p.socke);
   const stufe = (k, name, wert, hinweis, min, schritt = 1, anzeige = wert) => `<div class="zeile"><div>${name}<small>${hinweis}</small></div><div class="stufe"><button class="knopf" data-k="${k}" data-n="${wert - schritt}" ${wert - schritt < min ? "disabled" : ""} aria-label="${name} weniger">−</button><output>${anzeige}</output><button class="knopf" data-k="${k}" data-n="${wert + schritt}" ${wert + schritt > HOECHSTENS ? "disabled" : ""} aria-label="${name} mehr">+</button></div></div>`;
   const S = m.strickschrift.runden;
   const schaftStufen = t => { const n = o.reihen[t.id];
-    return stufe(t.id, "Mustersätze Schaft", n, `Anleitung: ${v.reihen[t.id] / S}, je ${S} Reihen`, 1, S, Math.floor(n / S)) + stufe(t.id, "Einzelne Reihen Schaft", n, `Nach dem letzten Mustersatz. Schaft gesamt: ${anzahlReihen(n)}`, n - n % S, 1, n % S); };
+    return stufe(t.id, "Mustersätze Schaft", n, `Anleitung: ${Math.floor(v.reihen[t.id] / S)}${v.reihen[t.id] % S ? ` und ${anzahlReihen(v.reihen[t.id] % S)}` : ""}, je ${S} Reihen`, 1, S, Math.floor(n / S)) + stufe(t.id, "Einzelne Reihen Schaft", n, `Nach dem letzten Mustersatz. Schaft gesamt: ${anzahlReihen(n)}`, n - n % S, 1, n % S); };
   const oben = fenster.open ? fenster.scrollTop : 0;
-  oeffne("Anpassen", `<p class="stand"><b>${esc(nameVon(p))}, ${m.maschen} Maschen.</b> Gilt für beide Socken. Käppchen, Spickel und Spitze ergeben sich aus den Maschen.</p>
+  oeffne("Anpassen", `<p class="stand"><b>${esc(nameVon(p))}, ${m.maschen} Maschen.</b> Gilt für beide Socken. Käppchen, Spickel und Spitze ergeben sich aus den Maschen.${m.teile.some(t => t.typ === "uebergang") ? " Der Übergang ist wie in der Anleitung." : ""}</p>
     ${m.teile.filter(t => VARIABEL[t.typ]).map(t => t.typ === "schaft" ? schaftStufen(t) : stufe(t.id, `Reihen ${t.name}`, o.reihen[t.id], `${herkunft(t.id)}: ${v.reihen[t.id]}`, grenzen(t, p.optionen).min, VARIABEL[t.typ].schritt)).join("")}
     ${stufe("aufnahme", "Maschenaufnahme am Fersenrand", o.aufnahme, `Je Seite. Vorschlag: ${o.aufnahmeVorschlag}`, 10)}
     <div class="zeile"><div>Oberfuß<small>Die Sohle ist immer glatt rechts</small></div><div class="wahl"><button data-o="muster" aria-pressed="${o.oberfuss === "muster"}">Muster</button><button data-o="glatt" aria-pressed="${o.oberfuss === "glatt"}">Glatt rechts</button></div></div>
-    <div class="zeile" style="border:0"><div>Socke ${nr} neu beginnen<small>Löscht nur den Fortschritt dieser Socke</small></div><button class="knopf warn" id="neu">Neu beginnen</button></div>`);
+    <div class="zeile" style="border:0"><div>${nr} neu beginnen<small>Löscht nur den Fortschritt dieser Socke</small></div><button class="knopf warn" id="neu">Neu beginnen</button></div>`);
   fenster.scrollTop = oben;
   const aendere = neu => { stelleEin(neu); fensterAnpassen(); };
   fenster.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const n = +b.dataset.n; aendere(b.dataset.k === "aufnahme" ? { aufnahme: n } : { reihen: { [b.dataset.k]: n } }); });
   fenster.querySelectorAll("[data-o]").forEach(b => b.onclick = () => aendere({ oberfuss: b.dataset.o }));
   $("#neu").onclick = () => { const i = p.socke, alt = p.socken[i];
     p.socken[i] = { ...neueSocke(m), geaendert: Date.now() }; sichern(); fenster.close(); male(true);
-    melde(`Socke ${nr} beginnt von vorn`, () => { p.socken[i] = alt; alt.geaendert = Date.now(); sichern(); male(true); }); };
+    melde(`${nr} beginnt von vorn`, () => { p.socken[i] = alt; alt.geaendert = Date.now(); sichern(); male(true); }); };
 }
 
 // ---------- Seitenwechsel (gestartet wird in austausch.js) ----------

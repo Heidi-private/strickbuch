@@ -146,6 +146,11 @@ input:focus-visible { outline:3px solid #E08A00; outline-offset:1px; }
 .werkzeug { display:contents; } #menue, .nurschmal, .schatten { display:none; }
 .breit { position:relative; } .schieb { overflow-x:auto; padding-right:44px; -webkit-overflow-scrolling:touch; } .breit .raster { touch-action:auto; }
 .nummern { position:absolute; right:0; top:0; background:linear-gradient(90deg, #EEF2F200, var(--grund) 9px); } .wischen { text-align:center; font-size:15px; color:var(--leise); }
+/* Muster über vier Nadeln */
+.mitnadeln .anweisung { min-height:0; } .mitnadeln .anweisung:empty { display:none; }
+.seitenteil { margin-top:6px; } .seitenteil p { font-size:17px; line-height:1.45; } .seitenname { color:var(--petrol); } .nadeltext { margin-right:12px; } .stueck { white-space:nowrap; } .imtext { vertical-align:-4px; } .seitenteil .raster { margin-top:5px; }
+.passt { color:#B3261E; font-weight:600; line-height:1.4; } .bundliste small.passt { color:#B3261E; font-weight:700; }
+.nadeln { display:grid; grid-template-columns:repeat(4, 1fr); background:#E3EAEB; border-radius:12px; padding:3px; gap:3px; margin-bottom:4px; } .nadeln button { min-height:42px; border-radius:9px; font-size:16px; font-weight:600; color:var(--leise); } .nadeln .voll { background:var(--gelb); color:var(--tinte); } .nadeln [aria-pressed=true] { background:var(--petrol); color:#fff; }
 @media (max-width:700px) {
   .stricken { position:relative; grid-template:auto auto minmax(0, 1fr) / minmax(0, 1fr); }
   .stricken .kopf { flex-wrap:nowrap; gap:6px; padding:max(6px, env(safe-area-inset-top)) 8px 6px 6px; }

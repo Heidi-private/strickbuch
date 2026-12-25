@@ -8,6 +8,10 @@ const ZEICHEN = {
   abhU:   { kurz: "M mit U abheben", text: "1 M mit 1 Umschlag (U) links abheben" },
   zusU:   { kurz: "M mit U re zusammen", text: "M mit dem Umschlag rechts zusammenstricken" },
   zopf6L: { breite: 6, kurz: "6 M verzopfen", text: "6 M verzopfen: 3 M auf Hilfsnadel vor die Arbeit legen, 3 re, dann die 3 M der Hilfsnadel re" },
+  zopf2H: { breite: 2, kurz: "2 M verkreuzen, hinten", text: "1 M auf Hilfsnadel hinter die Arbeit legen, 1 re, dann 1 M der Hilfsnadel re", grund: "#BFE0F6", strich: "#00639E", neigung: 1 },
+  zopf2V: { breite: 2, kurz: "2 M verkreuzen, vorne", text: "1 M auf Hilfsnadel vor die Arbeit legen, 1 re, dann 1 M der Hilfsnadel re", grund: "#C9CCFB", strich: "#1A1AC8", neigung: -1 },
+  zopf3H: { breite: 3, kurz: "3 M verkreuzen, hinten", text: "1 M auf Hilfsnadel hinter die Arbeit legen, 2 re, dann 1 M der Hilfsnadel re", grund: "#B9F1FA", strich: "#00707F", neigung: 1 },
+  zopf3V: { breite: 3, kurz: "3 M verkreuzen, vorne", text: "2 M auf Hilfsnadel vor die Arbeit legen, 1 re, dann 2 M der Hilfsnadel re", grund: "#DCEBFF", strich: "#3A6EA8", neigung: -1 },
   abh:    { kurz: "abh", text: "1 M abheben (abh)" },
   doppel: { kurz: "Doppelmasche", text: "1. M mit Faden als Doppelmasche abheben" },
   ueber:  { kurz: "überziehen", text: "1 M abheben, 1 re, abgehobene M drüberziehen" },
@@ -39,6 +43,22 @@ function musterRunde(schrift, r) {
   return schrift.notiert[r - 1].flatMap(z => ersetze[z] || [z]);
 }
 const viele = (z, n) => Array(n).fill(z);
+const breiteVon = folge => folge.reduce((n, z) => n + (ZEICHEN[z].breite || 1), 0);
+
+// ---------- Muster, die über alle vier Nadeln gezeichnet sind ----------
+// vorn = Nadel 1 + 2, hinten = Nadel 3 + 4. Kein Zeichen reicht über eine Nadelgrenze.
+function halbieren(folge) {
+  const h = breiteVon(folge) / 2, a = [];
+  let i = 0, n = 0;
+  while (n < h) { n += ZEICHEN[folge[i]].breite || 1; a.push(folge[i++]); }
+  if (n !== h) throw new Error("Zeichen über der Nadelgrenze");
+  return [a, folge.slice(i)];
+}
+// seiten: was auf iPad und Mac untereinander steht. nadeln: alle vier, auf dem iPhone einzeln.
+function nadelRunde(m, vorn, hinten, socke) {
+  return { nadeln: [...halbieren(vorn), ...halbieren(hinten)], zellen: zellenAus([...vorn, ...hinten]), spalten: m.maschen, text: "",
+    seiten: [{ name: "Vorderseite", nadeln: [0, 1] }, { name: `Rückseite, ${m.socken[socke].replace(/^./, c => c.toLowerCase())}`, nadeln: [2, 3] }] };
+}
 
 // ---------- Bundmuster ----------
 // folge = Rippen, die sich in jeder Runde wiederholen. abschnitte = Muster aus mehreren Schritten.
@@ -80,8 +100,9 @@ const BUNDMUSTER = {
 const festeReihen = id => { const b = BUNDMUSTER[id]; return b && b.abschnitte ? b.abschnitte(64).reduce((n, a) => n + a.reihen.length, 0) : 0; };
 
 const BAU = {
-  bund(t, m, o) {
+  bund(t, m, o, vorher, socke) {
     const b = BUNDMUSTER[o.bundmuster], n = o.reihen[t.id];
+    if (!b && t.vorn) return Array.from({ length: n }, () => nadelRunde(m, t.vorn, t.rueck, socke));
     if (!b || b.folge) {                    // Rippen: jede Runde gleich, Anzahl frei
       const folge = b ? b.folge : t.folge, bild = Array.from({ length: 16 }, (_, i) => folge[i % folge.length]);
       return Array.from({ length: n }, () => ({ zellen: zellenAus(bild), spalten: 16, text: `${m.maschen / folge.length} ×: ${textAus(folge)}` }));
@@ -94,11 +115,14 @@ const BAU = {
       seite: letzteSeite + Math.floor((i - fest) / 16) });
     return reihen;
   },
-  schaft(t, m, o) {
+  uebergang(t, m, o, vorher, socke) {
+    return Object.keys(t.vorn).map(r => nadelRunde(m, t.vorn[r], t.rueck[socke][r], socke));
+  },
+  schaft(t, m, o, vorher, socke) {
     const s = m.strickschrift, n = o.reihen[t.id], saetze = Math.floor(n / s.runden), rest = n % s.runden;
     return Array.from({ length: n }, (_, i) => {
-      const r = i % s.runden + 1, satz = Math.floor(i / s.runden) + 1, f = musterRunde(s, r);
-      return { zellen: zellenAus(f), spalten: s.breite, text: `${m.maschen / s.breite} ×: ${textAus(f)}`, nrAnzeige: r,
+      const r = i % s.runden + 1, satz = Math.floor(i / s.runden) + 1, f = s.vorn ? null : musterRunde(s, r);
+      return { ...(f ? { zellen: zellenAus(f), spalten: s.breite, text: `${m.maschen / s.breite} ×: ${textAus(f)}` } : nadelRunde(m, s.vorn[r], s.rueck[socke][r], socke)), nrAnzeige: r,
         ...(satz <= saetze ? { vonAnzeige: s.runden, unter: `Mustersatz ${satz} von ${saetze}` }
           : { vonAnzeige: rest, unter: saetze ? `zusätzlich nach ${saetze} ${saetze === 1 ? "Mustersatz" : "Mustersätzen"}` : "" }) };
     });
@@ -109,7 +133,7 @@ const BAU = {
     const rueck = [...rand, ...viele("li", innen), ...rand];
     return Array.from({ length: o.reihen[t.id] }, (_, i) => i % 2
       ? { zellen: zellenAus(rueck), spalten: t.maschen, unter: "Rückreihe", text: `${t.rand} Randmaschen re, ${innen} li, ${t.rand} Randmaschen re` }
-      : { zellen: zellenAus(hin), spalten: t.maschen, unter: "Hinreihe", text: `${t.rand} Randmaschen re, ${innen / 2} × (1 re, 1 abh), ${t.rand} Randmaschen re` });
+      : { zellen: zellenAus(hin), spalten: t.maschen, unter: "Hinreihe", text: `${i === 0 && t.vorher ? `<b class="abn">${t.vorher}</b> ` : ""}${t.rand} Randmaschen re, ${innen / 2} × (1 re, 1 abh), ${t.rand} Randmaschen re` });
   },
   // Das Käppchen wird Masche für Masche durchgerechnet, bis links und rechts keine Maschen mehr übrig sind.
   kaeppchen(t) {
@@ -154,22 +178,22 @@ const BAU = {
   },
   // Das Muster auf dem Oberfuß läuft dort weiter, wo der Schaft aufgehört hat.
   spickel(t, m, o, vorher) {
-    const versatz = vorher.schaft ? vorher.schaft.reihen.length : 0;
+    const versatz = m.oberfussAb ? m.oberfussAb - 1 : vorher.schaft ? vorher.schaft.reihen.length : 0;   // oberfussAb: nach der Ferse neu beginnen
     let M = vorher.kaeppchen.reihen.ende + 2 * o.aufnahme + m.maschen / 2;
     const start = M, reihen = [];
     for (let r = 1; M > m.maschen; r++) {
       const abnahme = r >= t.abRunde && (r - t.abRunde) % t.jede === 0;
       if (abnahme) M -= 2;
-      const x = oberfuss(m, o, versatz + r);
+      const x = oberfuss(m, o, versatz + r, M);
       const vorn = r === 1 ? `Je Seite ${o.aufnahme} M aus dem Fersenrand aufnehmen (${start} M). ` : abnahme ? `<b class="abn">Je Seite 1 M abnehmen.</b> ` : "";
-      reihen.push({ ...x, abnahme, text: vorn + x.text, unter: `${x.unter}danach ${M} M` });
+      reihen.push({ ...x, abnahme, vorspann: vorn, text: vorn + x.text, unter: `${x.unter}danach ${M} M` });
     }
     return reihen;
   },
   fuss(t, m, o, vorher) {
-    const start = ["schaft", "spickel"].reduce((n, id) => n + (vorher[id] ? vorher[id].reihen.length : 0), 0);
+    const start = (m.oberfussAb ? m.oberfussAb - 1 : 0) + (m.oberfussAb ? ["spickel"] : ["schaft", "spickel"]).reduce((n, id) => n + (vorher[id] ? vorher[id].reihen.length : 0), 0);
     return Array.from({ length: o.reihen[t.id] }, (_, i) => {
-      const x = oberfuss(m, o, start + i + 1);
+      const x = oberfuss(m, o, start + i + 1, m.maschen);
       return { ...x, unter: `${x.unter}${m.maschen} M` };
     });
   },
@@ -189,13 +213,21 @@ const BAU = {
     return reihen;
   }
 };
-function oberfuss(m, o, n) {
-  const s = m.strickschrift, mal = m.maschen / 2 / s.breite;
+function oberfuss(m, o, n, M) {
+  const s = m.strickschrift;
+  if (s.vorn) {
+    const je = m.maschen / 4, sohle = viele("re", (M - 2 * je) / 2);
+    if (o.oberfuss === "glatt") return { zellen: zellenAus(viele("re", je)), spalten: je, text: "Alle Maschen rechts.", unter: "" };
+    const r = (n - 1) % s.runden + 1;
+    return { nadeln: [...halbieren(s.vorn[r]), sohle, sohle], sohle: true, seiten: [{ name: "Oberfuß", nadeln: [0, 1] }], zellen: zellenAus(s.vorn[r]), spalten: 2 * je, text: "Sohle (Nadel 3 und 4) rechts.", unter: `Musterrunde ${r}, ` };
+  }
+  const mal = m.maschen / 2 / s.breite;
   if (o.oberfuss === "glatt") return { zellen: zellenAus(viele("re", s.breite)), spalten: s.breite, text: "Alle Maschen rechts.", unter: "" };
   const r = (n - 1) % s.runden + 1, f = musterRunde(s, r);
   return { zellen: zellenAus(f), spalten: s.breite, text: `Oberfuß (Nadel 2 und 3) ${mal} ×: ${textAus(f)}. Sohle rechts.`, unter: `Musterrunde ${r}, ` };
 }
 
+const SEITE_NADELN = { bund: 8, uebergang: 11, schaft: 12 };                  // Reihen je Bild, wenn zwei Raster untereinander stehen
 const SEITE = { fersenwand: 10, spickel: 17, kaeppchen: 14, spitze: 99 };   // Reihen je Bild, sonst 16
 
 // Teile mit einstellbarer Reihenzahl. Die Fersenwand hat immer Hin- und Rückreihe, deshalb in Zweierschritten.
@@ -206,7 +238,7 @@ const grenzen = (t, optionen = {}) => { const v = VARIABEL[t.typ], fest = t.typ 
 
 // ---------- Größen ----------
 const zahlAus = groesse => { const z = String(groesse).match(/\d+/g); return z ? +z[z.length - 1] : NaN; };   // "42/43" zählt als 43
-const maschenGrenzen = m => { const a = m.strickschrift.auffuellen, je = m.maschen / m.strickschrift.breite; return { min: a.min * je, max: a.max * je, schritt: je }; };
+const maschenGrenzen = m => { if (m.strickschrift.vorn) { const g = Object.keys(m.strickschrift.groessen).map(Number); return { min: g[0], max: g[g.length - 1], schritt: g[1] - g[0] }; } const a = m.strickschrift.auffuellen, je = m.maschen / m.strickschrift.breite; return { min: a.min * je, max: a.max * je, schritt: je }; };
 // Vorschlag für Maschen und Reihen. "sicher" = steht so in den eigenen Anleitungen
 function groessenVorschlag(m, groesse, tabelle) {
   const g = zahlAus(groesse), v = vorgaben(m).reihen, basis = zahlAus(m.groesse), T = tabelle.tabelle;
@@ -225,9 +257,14 @@ function anBreite(folge, mehr, a) {
 }
 // Anleitung auf die Maschenzahl und die Vorgaben eines Strumpfs umrechnen
 function fuerStrumpf(m, strumpf) {
+  if (m.strickschrift.vorn) return nadelMusterFuer(m, strumpf);
   const M = strumpf.maschen, s = m.strickschrift, breite = M / (m.maschen / s.breite), mehr = breite - s.breite, notiert = {}, eigen = {};
   for (const r in s.notiert) notiert[r] = anBreite(s.notiert[r], mehr, s.auffuellen);
-  const teile = m.teile.map(t => {
+  const teile = teileFuer(m, strumpf, eigen);
+  return { ...m, maschen: M, strickschrift: { ...s, breite, notiert }, teile, eigen };
+}
+function teileFuer(m, strumpf, eigen) {
+  const M = strumpf.maschen, teile = m.teile.map(t => {
     const neu = { ...t };
     if (t.typ === "fersenwand" || t.typ === "kaeppchen") neu.maschen = M / 2;
     const n = strumpf.start && strumpf.start[t.typ];
@@ -236,12 +273,19 @@ function fuerStrumpf(m, strumpf) {
   });
   const wand = teile.find(t => t.typ === "fersenwand"), spickel = teile.find(t => t.typ === "spickel");
   if (eigen[wand.id]) spickel.aufnahme = wand.anzahl / 2;
-  return { ...m, maschen: M, strickschrift: { ...s, breite, notiert }, teile, eigen };
+  return teile;
+}
+// Gezeichnet ist die größte Größe. Für kleinere fallen am Rand von Nadel 1/2 und 3/4 gleich viele Maschen weg.
+function nadelMusterFuer(m, strumpf) {
+  const s = m.strickschrift, voll = Math.max(...Object.keys(s.groessen)), weg = (voll - strumpf.maschen) / 4, eigen = {};
+  const kurz = f => f.slice(weg, f.length - weg), alle = r => Object.fromEntries(Object.entries(r).map(([k, f]) => [k, kurz(f)]));
+  const teile = teileFuer(m, strumpf, eigen).map(t => t.typ === "bund" ? { ...t, vorn: kurz(t.vorn), rueck: kurz(t.rueck) } : t.typ === "uebergang" ? { ...t, vorn: alle(t.vorn), rueck: t.rueck.map(alle) } : t);
+  return { ...m, maschen: strumpf.maschen, strickschrift: { ...s, vorn: alle(s.vorn), rueck: s.rueck.map(alle) }, teile, eigen };
 }
 
 function vorgaben(m, optionen = {}) {
   const reihen = {};
-  m.teile.forEach(t => { if (VARIABEL[t.typ]) reihen[t.id] = t.typ === "schaft" ? t.saetze * m.strickschrift.runden : t.typ === "bund" && festeReihen(optionen.bundmuster) || t.anzahl; });
+  m.teile.forEach(t => { if (VARIABEL[t.typ]) reihen[t.id] = t.typ === "schaft" ? t.anzahl || t.saetze * m.strickschrift.runden : t.typ === "bund" && festeReihen(optionen.bundmuster) || t.anzahl; });
   return { reihen, oberfuss: m.oberfuss };
 }
 // Vorgaben der Anleitung mit den eigenen Änderungen zusammenführen
@@ -252,13 +296,13 @@ function einstellungen(m, optionen = {}) {
   const vorschlag = reihen[wand.id] === v.reihen[wand.id] ? spickel.aufnahme : reihen[wand.id] / 2;
   return { bundmuster: optionen.bundmuster, oberfuss: optionen.oberfuss || v.oberfuss, reihen, aufnahmeVorschlag: vorschlag, aufnahme: optionen.aufnahme || vorschlag };
 }
-function strickplan(m, optionen) {
+function strickplan(m, optionen, socke = 0) {
   const o = einstellungen(m, optionen), nachId = {};
-  return m.teile.map(t => {
-    const reihen = BAU[t.typ](t, m, o, nachId);
+  const plan = m.teile.map(t => {
+    const reihen = BAU[t.typ](t, m, o, nachId, socke), nadeln = reihen.length > 0 && reihen[0].nadeln;
     const inReihen = t.typ === "fersenwand" || t.typ === "kaeppchen";
-    const jeSeite = t.typ === "schaft" ? m.strickschrift.runden : SEITE[t.typ] || 16;
-    const zuKurz = t.typ !== "schaft" && reihen.length % jeSeite < 4 ? reihen.length % jeSeite : 0;   // Reststück nicht auf eine eigene Seite
+    const jeSeite = nadeln && SEITE_NADELN[t.typ] || (t.typ === "schaft" ? m.strickschrift.runden : SEITE[t.typ] || 16);
+    const zuKurz = (nadeln || t.typ !== "schaft") && reihen.length % jeSeite < 4 ? reihen.length % jeSeite : 0;   // Reststück nicht auf eine eigene Seite
     let seite = 0;
     reihen.forEach((r, i) => {
       if (i && (i % jeSeite === 0 && i !== reihen.length - zuKurz || (reihen.schnitt || []).includes(i + 1))) seite++;
@@ -266,5 +310,7 @@ function strickplan(m, optionen) {
     });
     return (nachId[t.id] = { id: t.id, typ: t.typ, name: t.name, art: inReihen || reihen.some(r => r.art === "Reihe") ? "Reihe" : "Runde", reihen });
   });
+  plan.socke = socke;
+  return plan;
 }
 if (typeof module !== "undefined") module.exports = { BUNDMUSTER, festeReihen, groessenVorschlag, fuerStrumpf, maschenGrenzen, strickplan, vorgaben, einstellungen, ZEICHEN };

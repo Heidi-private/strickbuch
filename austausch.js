@@ -26,12 +26,22 @@ const istBild = b => typeof b === "string" && /^data:image\/(jpeg|png|webp);base
 const istKennung = k => typeof k === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(k);
 const istZahl = n => Number.isInteger(n) && n >= 0 && n < 1000;
 const FEHLER = { muster: "Diese Musterdatei ist beschädigt oder passt nicht zur App.", art: "Das ist weder ein Muster noch eine Sicherung aus dem Strickbuch." };
+const istFolge = f => Array.isArray(f) && f.every(z => Object.hasOwn(ZEICHEN, z));
+const istText = t => t === undefined || typeof t === "string" && /^[\p{L}\p{N} .,:;„“()\/+-]{0,200}$/u.test(t);
+// Muster über vier Nadeln (Vorderseite, Rückseite je Socke)
+function pruefeNadeln(x) {
+  const s = x.strickschrift, runden = r => r && Object.entries(r).every(([k, f]) => /^\d+$/.test(k) && istFolge(f));
+  return runden(s.vorn) && s.rueck.length === 2 && s.rueck.every(runden) && Array.isArray(x.socken) && x.socken.length === 2 && x.socken.every(n => /^[\p{L} ]{1,30}$/u.test(n))
+    && Object.entries(s.groessen).every(([k, n]) => /^\d+$/.test(k) && /^[\p{L}\p{N}]{1,5}$/u.test(n)) && (x.oberfussAb === undefined || istZahl(x.oberfussAb))
+    && x.teile.every(t => [t.muster, t.passt, t.hinweis, t.vorher].every(istText)
+      && (t.typ !== "bund" || istFolge(t.vorn) && istFolge(t.rueck)) && (t.typ !== "uebergang" || runden(t.vorn) && t.rueck.length === 2 && t.rueck.every(runden)));
+}
 function pruefeMuster(x) {
   const gut = x && istKennung(x.id) && typeof x.name === "string" && istBild(x.foto) && Array.isArray(x.original) && x.original.every(istBild)
     && Array.isArray(x.teile) && x.teile.every(t => istKennung(t.id) && BAU[t.typ] && /^[\p{L} ]{1,30}$/u.test(t.name)
       && ["anzahl", "saetze", "maschen", "rand", "aufnahme", "abRunde", "jede", "bis"].every(k => t[k] === undefined || istZahl(t[k])))
-    && istZahl(x.maschen) && istZahl(x.strickschrift.breite) && istZahl(x.strickschrift.runden) && /^[\p{L} ]{0,60}$/u.test(x.strickschrift.auffuellen.ort)
-    && x.strickschrift && Object.values(x.strickschrift.notiert).every(f => Array.isArray(f) && f.every(z => ZEICHEN[z]))
+    && istZahl(x.maschen) && x.strickschrift && istZahl(x.strickschrift.runden) && (x.strickschrift.vorn ? pruefeNadeln(x)
+      : istZahl(x.strickschrift.breite) && /^[\p{L} ]{0,60}$/u.test(x.strickschrift.auffuellen.ort) && Object.values(x.strickschrift.notiert).every(istFolge))
     && x.groessen && x.groessen.tabelle.every(z => typeof z.quelle === "string");
   if (!gut) throw new Error(FEHLER.muster);
   try { strickplan(fuerStrumpf(x, { maschen: x.maschen, start: {} }), {}); } catch (e) { throw new Error(FEHLER.muster); }
@@ -43,7 +53,7 @@ function pruefeStrumpf(s) {
   if (!s || !istKennung(s.id) || !istKennung(s.muster) || !istZahl(s.maschen) || !Array.isArray(s.socken) || s.socken.length !== 2) return null;
   const o = s.optionen || {};
   return { id: s.id, muster: s.muster, groesse: String(s.groesse).slice(0, 20), name: String(s.name || "").slice(0, 100), maschen: s.maschen, angelegt: +s.angelegt || Date.now(),
-    socke: s.socke === 1 ? 1 : 0, socken: s.socken.map(x => ({ fertig: nurZahlen(x.fertig), teil: String(x.teil), geaendert: +x.geaendert || 0 })), start: nurZahlen(s.start),
+    socke: s.socke === 1 ? 1 : 0, socken: s.socken.map(x => ({ fertig: nurZahlen(x.fertig), teil: String(x.teil), geaendert: +x.geaendert || 0, ...([1, 2, 3, 4].includes(x.nadel) && { nadel: x.nadel }) })), start: nurZahlen(s.start),
     optionen: { reihen: nurZahlen(o.reihen), ...(istZahl(o.aufnahme) && { aufnahme: o.aufnahme }), ...(Object.hasOwn(BUNDMUSTER, o.bundmuster) && { bundmuster: o.bundmuster }), ...(["muster", "glatt"].includes(o.oberfuss) && { oberfuss: o.oberfuss }) },
     notizen: nurTexte(s.notizen), optionenGeaendert: +s.optionenGeaendert || 0, notizGeaendert: +s.notizGeaendert || 0, nameGeaendert: +s.nameGeaendert || 0 };
 }
